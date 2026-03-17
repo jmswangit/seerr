@@ -108,7 +108,14 @@ export class User {
   @OneToMany(() => LinkedAccount, (link) => link.user, { cascade: true })
   public linkedAccounts: LinkedAccount[];
 
-  @Column({ type: 'integer', default: 0 })
+  @Column({
+    type: 'bigint',
+    default: 0,
+    transformer: {
+      to: (value: number) => value,
+      from: (value: string | number) => Number(value),
+    },
+  })
   public permissions = 0;
 
   @Column()
@@ -140,6 +147,12 @@ export class User {
 
   @Column({ nullable: true })
   public tvQuotaDays?: number;
+
+  @Column({ nullable: true })
+  public bookQuotaLimit?: number;
+
+  @Column({ nullable: true })
+  public bookQuotaDays?: number;
 
   @OneToOne(() => UserSettings, (settings) => settings.user, {
     cascade: true,
@@ -379,6 +392,31 @@ export class User {
         ).reduce((sum: number, req: MediaRequest) => sum + req.seasonCount, 0)
       : 0;
 
+    const bookQuotaLimit = !canBypass
+      ? (this.bookQuotaLimit ?? defaultQuotas.book.quotaLimit)
+      : 0;
+    const bookQuotaDays = this.bookQuotaDays ?? defaultQuotas.book.quotaDays;
+
+    // Count book requests made during quota period
+    const bookDate = new Date();
+    if (bookQuotaDays) {
+      bookDate.setDate(bookDate.getDate() - bookQuotaDays);
+    }
+
+    const bookQuotaUsed = bookQuotaLimit
+      ? await requestRepository.count({
+          where: {
+            requestedBy: {
+              id: this.id,
+            },
+            ...(bookQuotaDays ? { createdAt: AfterDate(bookDate) } : {}),
+            type: MediaType.BOOK,
+            status: Not(MediaRequestStatus.DECLINED),
+            ignoreQuota: false,
+          },
+        })
+      : 0;
+
     return {
       movie: {
         days: movieQuotaDays,
@@ -399,6 +437,15 @@ export class User {
           ? Math.max(0, tvQuotaLimit - tvQuotaUsed)
           : undefined,
         restricted: !!(tvQuotaLimit && tvQuotaLimit - tvQuotaUsed <= 0),
+      },
+      book: {
+        days: bookQuotaDays,
+        limit: bookQuotaLimit,
+        used: bookQuotaUsed,
+        remaining: bookQuotaLimit
+          ? Math.max(0, bookQuotaLimit - bookQuotaUsed)
+          : undefined,
+        restricted: !!(bookQuotaLimit && bookQuotaLimit - bookQuotaUsed <= 0),
       },
     };
   }
