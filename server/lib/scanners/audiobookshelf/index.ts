@@ -29,10 +29,12 @@ const surname = (name?: string | null): string => {
   return (parts[parts.length - 1] ?? '').toLowerCase();
 };
 
+const sleep = (ms: number): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, ms));
+
 class AudiobookshelfScanner {
   public running = false;
   private cancelled = false;
-  private resolveCache = new Map<string, number | null>();
 
   public status(): { running: boolean } {
     return { running: this.running };
@@ -42,105 +44,60 @@ class AudiobookshelfScanner {
     this.cancelled = true;
   }
 
-  private async findBookIdByEditionField(
-    field: 'isbn_13' | 'isbn_10' | 'asin',
-    value: string
-  ): Promise<number | null> {
-    const cacheKey = `${field}:${value}`;
-    if (this.resolveCache.has(cacheKey)) {
-      return this.resolveCache.get(cacheKey) ?? null;
-    }
-    let result: number | null = null;
-    try {
-      const key = getSettings().main.hardcoverapikey;
-      const { data } = await axios.post(
-        'https://api.hardcover.app/v1/graphql',
-        {
-          query: `query { editions(where: { ${field}: { _eq: "${value}" } }) { book_id } }`,
-        },
-        {
-          headers: { Authorization: `Bearer ${key}` },
-          timeout: 30000,
+  // Batch-preload identifier -> Hardcover book id mapping via editions
+  // lookups (a handful of requests instead of one per item, which
+  // otherwise trips Hardcover rate limits).
+  private async preloadIdentifierIndex(
+    values: string[],
+    field: 'isbn_13' | 'isbn_10' | 'asin'
+  ): Promise<Map<string, Set<number>>> {
+    const index = new Map<string, Set<number>>();
+    const unique = [...new Set(values.filter(Boolean))];
+    const key = getSettings().main.hardcoverapikey;
+
+    for (let i = 0; i < unique.length; i += 100) {
+      const chunk = unique.slice(i, i + 100);
+      const list = chunk.map((v) => `"${v}"`).join(',');
+      try {
+        const { data } = await axios.post(
+          'https://api.hardcover.app/v1/graphql',
+          {
+            query: `query { editions(where: { ${field}: { _in: [${list}] } }) { isbn_13 isbn_10 asin book_id } }`,
+          },
+          {
+            headers: { Authorization: `Bearer ${key}` },
+            timeout: 60000,
+          }
+        );
+        const editions = (data?.data?.editions ?? []) as Array<{
+          isbn_13?: string;
+          isbn_10?: string;
+          asin?: string;
+          book_id: number;
+        }>;
+        for (const ed of editions) {
+          for (const v of [
+            normIsbn(ed.isbn_13),
+            normIsbn(ed.isbn_10),
+            (ed.asin ?? '').trim().toUpperCase(),
+          ]) {
+            if (v) {
+              if (!index.has(v)) {
+                index.set(v, new Set());
+              }
+              index.get(v)!.add(ed.book_id);
+            }
+          }
         }
-      );
-      const ids = [
-        ...new Set(
-          ((data?.data?.editions ?? []) as Array<{ book_id: number }>).map(
-            (e) => e.book_id
-          )
-        ),
-      ];
-      if (ids.length === 1) {
-        result = ids[0];
-      }
-    } catch (e) {
-      logger.warn('Audiobookshelf scan: Hardcover edition lookup failed', {
-        label: 'Audiobookshelf Scan',
-        error: e instanceof Error ? e.message : 'Unknown error',
-      });
-    }
-    this.resolveCache.set(cacheKey, result);
-    return result;
-  }
-
-  private async resolveHardcoverId(
-    hardcover: Hardcover,
-    meta: {
-      title?: string;
-      isbn?: string;
-      asin?: string;
-      authorName?: string;
-    }
-  ): Promise<number | null> {
-    const isbn = normIsbn(meta.isbn);
-    if (isbn) {
-      const byIsbn = await this.findBookIdByEditionField(
-        isbn.length === 13 ? 'isbn_13' : 'isbn_10',
-        isbn
-      );
-      if (byIsbn != null) {
-        return byIsbn;
+      } catch (e) {
+        logger.warn('Audiobookshelf scan: batch edition lookup failed', {
+          label: 'Audiobookshelf Scan',
+          field,
+          error: e instanceof Error ? e.message : 'Unknown error',
+        });
       }
     }
-
-    const asin = (meta.asin ?? '').trim().toUpperCase();
-    if (asin) {
-      const byAsin = await this.findBookIdByEditionField('asin', asin);
-      if (byAsin != null) {
-        return byAsin;
-      }
-    }
-
-    const coreTitle = (meta.title ?? '').split(':')[0].trim();
-    const authorSurname = surname(meta.authorName);
-    const cacheKey = `title:${normTitle(coreTitle)}:${authorSurname}`;
-    if (this.resolveCache.has(cacheKey)) {
-      return this.resolveCache.get(cacheKey) ?? null;
-    }
-    let result: number | null = null;
-    try {
-      const query = authorSurname ? `${coreTitle} ${authorSurname}` : coreTitle;
-      const { results } = await hardcover.search({ query, page: 1 });
-      const hits = results as SearchBookHit[];
-      const matches = hits.filter(
-        (h) =>
-          h.media_type === 'book' &&
-          normTitle(h.title) === normTitle(coreTitle) &&
-          (!authorSurname ||
-            !h.author_names?.length ||
-            (h.author_names ?? []).some((n) => surname(n) === authorSurname))
-      );
-      if (matches.length === 1) {
-        result = matches[0].id;
-      }
-    } catch (e) {
-      logger.warn('Audiobookshelf scan: Hardcover title search failed', {
-        label: 'Audiobookshelf Scan',
-        error: e instanceof Error ? e.message : 'Unknown error',
-      });
-    }
-    this.resolveCache.set(cacheKey, result);
-    return result;
+    return index;
   }
 
   public async run(): Promise<void> {
@@ -162,21 +119,49 @@ class AudiobookshelfScanner {
 
     this.running = true;
     this.cancelled = false;
-    this.resolveCache.clear();
     let created = 0;
     let updated = 0;
     let unresolved = 0;
 
     try {
       const api = new AudiobookshelfAPI(absSettings);
-      const items = await api.getLibraryItems();
+      const fetchedItems = await api.getLibraryItems();
+      // Dedupe defensively: offset pagination over a live library can repeat items
+      const items = [...new Map(fetchedItems.map((i) => [i.id, i])).values()];
       logger.info(
         `Audiobookshelf scan: processing ${items.length} library items`,
         { label: 'Audiobookshelf Scan' }
       );
 
+      const byIsbn13 = await this.preloadIdentifierIndex(
+        items.map((i) => normIsbn(i.media?.metadata?.isbn)).filter(
+          (v) => v.length === 13
+        ),
+        'isbn_13'
+      );
+      const byIsbn10 = await this.preloadIdentifierIndex(
+        items.map((i) => normIsbn(i.media?.metadata?.isbn)).filter(
+          (v) => v.length === 10
+        ),
+        'isbn_10'
+      );
+      const byAsin = await this.preloadIdentifierIndex(
+        items
+          .map((i) => (i.media?.metadata?.asin ?? '').trim().toUpperCase())
+          .filter(Boolean),
+        'asin'
+      );
+      const pickSingle = (
+        index: Map<string, Set<number>>,
+        value: string
+      ): number | null => {
+        const set = index.get(value);
+        return set && set.size === 1 ? [...set][0] : null;
+      };
+
       const hardcover = new Hardcover();
       const mediaRepository = getRepository(Media);
+      const titleCache = new Map<string, number>();
 
       for (const item of items) {
         if (this.cancelled) {
@@ -192,7 +177,61 @@ class AudiobookshelfScanner {
         });
 
         if (!media) {
-          const hcId = await this.resolveHardcoverId(hardcover, metadata);
+          const isbn = normIsbn(metadata.isbn);
+          const asin = (metadata.asin ?? '').trim().toUpperCase();
+          let hcId: number | null = null;
+          if (isbn) {
+            hcId =
+              isbn.length === 13
+                ? pickSingle(byIsbn13, isbn)
+                : pickSingle(byIsbn10, isbn);
+          }
+          if (hcId == null && asin) {
+            hcId = pickSingle(byAsin, asin);
+          }
+          if (hcId == null) {
+            const coreTitle = (metadata.title ?? '').split(':')[0].trim();
+            const authorSurname = surname(metadata.authorName);
+            const cacheKey = `${normTitle(coreTitle)}:${authorSurname}`;
+            if (titleCache.has(cacheKey)) {
+              hcId = titleCache.get(cacheKey) ?? null;
+            } else if (coreTitle) {
+              try {
+                await sleep(350);
+                const query = authorSurname
+                  ? `${coreTitle} ${authorSurname}`
+                  : coreTitle;
+                const { results } = await hardcover.search({
+                  query,
+                  page: 1,
+                });
+                const hits = results as SearchBookHit[];
+                const matches = hits.filter(
+                  (h) =>
+                    h.media_type === 'book' &&
+                    normTitle(h.title) === normTitle(coreTitle) &&
+                    (!authorSurname ||
+                      !h.author_names?.length ||
+                      (h.author_names ?? []).some(
+                        (n) => surname(n) === authorSurname
+                      ))
+                );
+                if (matches.length === 1) {
+                  hcId = matches[0].id;
+                  titleCache.set(cacheKey, hcId);
+                }
+              } catch (e) {
+                logger.warn(
+                  'Audiobookshelf scan: Hardcover title search failed',
+                  {
+                    label: 'Audiobookshelf Scan',
+                    error: e instanceof Error ? e.message : 'Unknown error',
+                  }
+                );
+              }
+            }
+          }
+
           if (hcId == null) {
             unresolved++;
             continue;
