@@ -5,6 +5,8 @@ export interface AbsLibraryItem {
   id: string;
   libraryId: string;
   media?: {
+    ebookFormat?: string | null;
+    ebookFile?: unknown;
     metadata?: {
       title?: string;
       isbn?: string;

@@ -197,7 +197,7 @@ class AudiobookshelfScanner {
               hcId = titleCache.get(cacheKey) ?? null;
             } else if (coreTitle) {
               try {
-                await sleep(350);
+                await sleep(600);
                 const query = authorSurname
                   ? `${coreTitle} ${authorSurname}`
                   : coreTitle;
@@ -254,7 +254,7 @@ class AudiobookshelfScanner {
           media.status === MediaStatus.DELETED;
         media.audiobookshelfId = item.id;
         if (!blocked) {
-          if (metadata.ebookFile != null) {
+          if (item.media?.ebookFile != null || item.media?.ebookFormat) {
             media.status = MediaStatus.AVAILABLE;
           }
           media.status4k = MediaStatus.AVAILABLE;
