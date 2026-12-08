@@ -71,6 +71,11 @@ export type OidcProvider = {
   requiredClaims?: string;
   scopes?: string;
   newUserLogin?: boolean;
+  // When true, a first OIDC sign-in whose (normalized) email matches an
+  // existing user auto-links the OIDC identity to that user instead of
+  // rejecting the sign-in. Only enable for trusted identity providers:
+  // the email claim is trusted without requiring email_verified.
+  allowEmailAutoLink?: boolean;
 };
 
 export type PublicOidcProvider = Pick<OidcProvider, 'slug' | 'name' | 'logo'>;

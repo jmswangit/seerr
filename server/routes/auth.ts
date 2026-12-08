@@ -1222,40 +1222,60 @@ authRoutes.post(
         where: { email: normalizedEmail },
       });
 
-      if (existingUser) {
+      if (existingUser && provider.allowEmailAutoLink) {
+        logger.warn(
+          `Auto-linking OIDC identity to existing user for ${normalizedEmail}`,
+          {
+            ip: req.ip,
+            email: normalizedEmail,
+            provider: provider.slug,
+            userId: existingUser.id,
+          }
+        );
+
+        const linkedAccount = new LinkedAccount({
+          user: existingUser,
+          provider: provider.slug,
+          sub: fullUserInfo.sub,
+          username: fullUserInfo.preferred_username ?? fullUserInfo.email,
+        });
+
+        await linkedAccountsRepository.save(linkedAccount);
+        user = existingUser;
+      } else if (existingUser) {
         return next({
           status: 403,
           error: ApiErrorCode.Unauthorized,
         });
+      } else {
+        logger.info(`Creating user for ${normalizedEmail}`, {
+          ip: req.ip,
+          email: normalizedEmail,
+        });
+
+        const avatar =
+          fullUserInfo.picture ??
+          gravatarUrl(normalizedEmail, { default: 'mm', size: 200 });
+
+        user = new User({
+          avatar: avatar,
+          username: fullUserInfo.preferred_username,
+          email: normalizedEmail,
+          permissions: settings.main.defaultPermissions,
+          plexToken: '',
+          userType: UserType.LOCAL,
+        });
+
+        const linkedAccount = new LinkedAccount({
+          user,
+          provider: provider.slug,
+          sub: fullUserInfo.sub,
+          username: fullUserInfo.preferred_username ?? fullUserInfo.email,
+        });
+
+        user.linkedAccounts = [linkedAccount];
+        await userRepository.save(user);
       }
-
-      logger.info(`Creating user for ${normalizedEmail}`, {
-        ip: req.ip,
-        email: normalizedEmail,
-      });
-
-      const avatar =
-        fullUserInfo.picture ??
-        gravatarUrl(normalizedEmail, { default: 'mm', size: 200 });
-
-      user = new User({
-        avatar: avatar,
-        username: fullUserInfo.preferred_username,
-        email: normalizedEmail,
-        permissions: settings.main.defaultPermissions,
-        plexToken: '',
-        userType: UserType.LOCAL,
-      });
-
-      const linkedAccount = new LinkedAccount({
-        user,
-        provider: provider.slug,
-        sub: fullUserInfo.sub,
-        username: fullUserInfo.preferred_username ?? fullUserInfo.email,
-      });
-
-      user.linkedAccounts = [linkedAccount];
-      await userRepository.save(user);
     }
 
     if (!user) {
