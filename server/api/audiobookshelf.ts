@@ -31,23 +31,23 @@ class AudiobookshelfAPI {
   public async getLibraryItems(): Promise<AbsLibraryItem[]> {
     const items: AbsLibraryItem[] = [];
     const limit = 100;
-    let offset = 0;
+    let page = 0;
 
     for (;;) {
       const { data } = await axios.get<AbsItemsResponse>(
         `${this.baseUrl}/api/libraries/${this.settings.libraryId}/items`,
         {
-          params: { limit, offset },
+          params: { limit, page },
           headers: { Authorization: `Bearer ${this.settings.apiKey}` },
           timeout: 30000,
         }
       );
       const results = data.results ?? [];
       items.push(...results);
-      offset += results.length;
-      if (!results.length || offset >= (data.total ?? 0)) {
+      if (!results.length || items.length >= (data.total ?? 0)) {
         break;
       }
+      page++;
     }
 
     return items;
