@@ -6,6 +6,7 @@ import type {
   Tags,
 } from '@server/api/hardcover/interfaces';
 import type Media from '@server/entity/Media';
+import { getSettings } from '@server/lib/settings';
 import type { ExternalIds } from './common';
 
 export interface BookDetails {
@@ -43,12 +44,20 @@ export interface BookDetails {
   hasAudioEdition: boolean;
   audiobookDuration?: number;
   narrators?: string[];
+  audiobookshelfUrl?: string;
 }
 
 export const mapBookDetails = (
   book: HardcoverBookDetails,
   media?: Media
-): BookDetails => ({
+): BookDetails => {
+  const abs = getSettings().audiobookshelf;
+  const audiobookshelfUrl =
+    media?.audiobookshelfId && abs?.externalUrl
+      ? `${abs.externalUrl.replace(/\/+$/, '')}/item/${media.audiobookshelfId}`
+      : undefined;
+
+  return {
   id: book.id,
   title: book.title,
   description: book.description,
@@ -90,4 +99,6 @@ export const mapBookDetails = (
   narrators: book.default_audio_edition?.contributions
     ?.map((c) => c.author?.name)
     .filter(Boolean) as string[] | undefined,
-});
+  audiobookshelfUrl,
+  };
+};

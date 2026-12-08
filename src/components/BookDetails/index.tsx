@@ -42,6 +42,7 @@ const messages = defineMessages('components.BookDetails', {
   overviewunavailable: 'Overview unavailable.',
   openreadarr: 'Open Book in Readarr',
   openreadarrAudio: 'Open Audiobook in Readarr',
+  openAudiobookshelf: 'Open in Audiobookshelf',
   downloadstatus: 'Download Status',
   markavailable: 'Mark as Available',
   markAudioavailable: 'Mark Audiobook as Available',
@@ -315,6 +316,30 @@ const BookDetails = ({ book }: BookDetailsProps) => {
             tmdbId={data.id}
             onUpdate={() => revalidate()}
           />
+          {data.audiobookshelfUrl && (
+            <Tooltip
+              content={intl.formatMessage(messages.openAudiobookshelf)}
+            >
+              <Button
+                buttonType="ghost"
+                className="ml-2 first:ml-0"
+                onClick={() =>
+                  window.open(
+                    data.audiobookshelfUrl,
+                    '_blank',
+                    'noopener,noreferrer'
+                  )
+                }
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/images/abs-logo.svg"
+                  alt="Audiobookshelf"
+                  className="h-5 w-5"
+                />
+              </Button>
+            </Tooltip>
+          )}
           {(data.mediaInfo?.status === MediaStatus.AVAILABLE ||
             (settings.currentSettings.bookAudioEnabled &&
               hasPermission(

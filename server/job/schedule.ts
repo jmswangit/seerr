@@ -10,6 +10,7 @@ import {
 } from '@server/lib/scanners/jellyfin';
 import { plexFullScanner, plexRecentScanner } from '@server/lib/scanners/plex';
 import { radarrScanner } from '@server/lib/scanners/radarr';
+import { audiobookshelfScanner } from '@server/lib/scanners/audiobookshelf';
 import { readarrScanner } from '@server/lib/scanners/readarr';
 import { sonarrScanner } from '@server/lib/scanners/sonarr';
 import type { JobId } from '@server/lib/settings';
@@ -195,6 +196,23 @@ export const startJobs = (): void => {
     }),
     running: () => readarrScanner.status().running,
     cancelFn: () => readarrScanner.cancel(),
+  });
+
+  // Sync Audiobookshelf library availability into book records
+  scheduledJobs.push({
+    id: 'audiobookshelf-scan',
+    name: 'Audiobookshelf Scan',
+    type: 'process',
+    interval: 'hours',
+    cronSchedule: jobs['audiobookshelf-scan'].schedule,
+    job: schedule.scheduleJob(jobs['audiobookshelf-scan'].schedule, () => {
+      logger.info('Starting scheduled job: Audiobookshelf Scan', {
+        label: 'Jobs',
+      });
+      audiobookshelfScanner.run();
+    }),
+    running: () => audiobookshelfScanner.status().running,
+    cancelFn: () => audiobookshelfScanner.cancel(),
   });
 
   // Checks if media is still available in plex/sonarr/radarr/readarr libs

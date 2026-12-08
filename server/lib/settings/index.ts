@@ -84,6 +84,19 @@ export interface OidcSettings {
   providers: OidcProvider[];
 }
 
+export interface AudiobookshelfSettings {
+  hostname: string;
+  port: number;
+  useSsl: boolean;
+  // Audiobookshelf user token (Bearer) with access to the selected library
+  apiKey: string;
+  libraryId: string;
+  // Public base URL used to build "Open in Audiobookshelf" links,
+  // e.g. https://audiobooks.example.com
+  externalUrl?: string;
+  syncEnabled: boolean;
+}
+
 export interface TautulliSettings {
   hostname?: string;
   port?: number;
@@ -405,6 +418,7 @@ export type JobId =
   | 'radarr-scan'
   | 'sonarr-scan'
   | 'readarr-scan'
+  | 'audiobookshelf-scan'
   | 'download-sync'
   | 'download-sync-reset'
   | 'jellyfin-recently-added-scan'
@@ -422,6 +436,7 @@ export interface AllSettings {
   plex: PlexSettings;
   jellyfin: JellyfinSettings;
   oidc: OidcSettings;
+  audiobookshelf: AudiobookshelfSettings | null;
   tautulli: TautulliSettings;
   radarr: RadarrSettings[];
   sonarr: SonarrSettings[];
@@ -477,6 +492,14 @@ class Settings {
 
   set oidc(data: OidcSettings) {
     this.data.oidc = data;
+  }
+
+  get audiobookshelf(): AudiobookshelfSettings | null {
+    return this.data.audiobookshelf ?? null;
+  }
+
+  set audiobookshelf(data: AudiobookshelfSettings | null) {
+    this.data.audiobookshelf = data;
   }
 
   get tautulli(): TautulliSettings {
@@ -797,6 +820,7 @@ class Settings {
       oidc: {
         providers: [],
       },
+      audiobookshelf: null,
       tautulli: {},
       metadataSettings: {
         tv: MetadataProviderType.TMDB,
@@ -937,6 +961,9 @@ class Settings {
         },
         'readarr-scan': {
           schedule: '0 30 4 * * *',
+        },
+        'audiobookshelf-scan': {
+          schedule: '0 45 4 * * *',
         },
         'availability-sync': {
           schedule: '0 0 5 * * *',

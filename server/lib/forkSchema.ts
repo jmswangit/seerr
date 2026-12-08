@@ -13,6 +13,7 @@ export const FORK_COLUMNS: ForkColumn[] = [
   { table: 'override_rule', column: 'metadataProfileId', type: 'integer' },
   { table: 'user', column: 'bookQuotaLimit', type: 'integer' },
   { table: 'user', column: 'bookQuotaDays', type: 'integer' },
+  { table: 'media', column: 'audiobookshelfId', type: 'varchar' },
 ];
 
 const BACKUP_PREFIX = '_fork_backup_';
