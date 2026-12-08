@@ -509,6 +509,14 @@ class Settings {
     this.data.sonarr = data;
   }
 
+  get readarr(): ReadarrSettings[] {
+    return this.data.readarr;
+  }
+
+  set readarr(data: ReadarrSettings[]) {
+    this.data.readarr = data;
+  }
+
   get public(): PublicSettings {
     return this.data.public;
   }
