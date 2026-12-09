@@ -13,6 +13,7 @@ export interface AbsLibraryItem {
       isbn?: string;
       asin?: string;
       authorName?: string;
+      authors?: { name?: string }[];
       ebookFile?: unknown;
     };
   };

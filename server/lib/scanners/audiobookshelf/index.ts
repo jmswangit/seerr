@@ -24,6 +24,9 @@ const normIsbn = (s?: string | null): string =>
 const normTitle = (t?: string | null): string =>
   (t ?? '')
     .toLowerCase()
+    // Shelfmark imports carry edition notes like "(Unabridged)"; Hardcover
+    // titles do not, so parenthesised/bracketed segments must not block a match.
+    .replace(/\([^)]*\)|\[[^\]]*\]/g, ' ')
     .replace(/^the |^a |^an /, '')
     .replace(/[^a-z0-9 ]/g, ' ')
     .replace(/\s+/g, ' ')
@@ -195,8 +198,13 @@ class AudiobookshelfScanner {
             hcId = pickSingle(byAsin, asin);
           }
           if (hcId == null) {
-            const coreTitle = (metadata.title ?? '').split(':')[0].trim();
-            const authorSurname = surname(metadata.authorName);
+            const coreTitle = (metadata.title ?? '')
+              .split(':')[0]
+              .trim()
+              .replace(/\s*(?:\([^)]*\)|\[[^\]]*\])\s*$/, '');
+            const authorSurname = surname(
+              metadata.authorName ?? metadata.authors?.[0]?.name
+            );
             const cacheKey = `${normTitle(coreTitle)}:${authorSurname}`;
             if (titleCache.has(cacheKey)) {
               hcId = titleCache.get(cacheKey) ?? null;
