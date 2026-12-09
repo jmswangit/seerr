@@ -1311,7 +1311,6 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
     }
 
     try {
-      const contentType = entity.is4k ? 'audiobook' : 'ebook';
       let title = `Book ${media.tmdbId}`;
       let author = '';
       try {
@@ -1323,78 +1322,110 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
       }
 
       const api = new ShelfmarkAPI(shelfmarkSettings);
-      const bookData = {
-        provider: 'hardcover',
-        provider_id: String(media.tmdbId),
-        title,
-        author,
-        content_type: contentType,
-      };
-      const note = `Seerr request #${entity.id}`;
 
-      let created: Record<string, unknown> = {};
-      let policyRequiresRelease = false;
-      try {
-        created = await api.createRequest({
-          book_data: bookData,
-          context: { content_type: contentType, request_level: 'book' },
-          note,
-        });
-      } catch (e) {
-        const code = (
-          e as { response?: { data?: { code?: string } } }
-        )?.response?.data?.code;
-        if (code !== 'policy_requires_request') {
-          throw e;
-        }
-        policyRequiresRelease = true;
-      }
+      const dispatchForFormat = async (
+        contentType: 'ebook' | 'audiobook'
+      ): Promise<boolean> => {
+        const bookData = {
+          provider: 'hardcover',
+          provider_id: String(media.tmdbId),
+          title,
+          author,
+          content_type: contentType,
+        };
+        const note = `Seerr request #${entity.id}`;
 
-      const requestId =
-        typeof created.id === 'number' ? (created.id as number) : undefined;
-      const isPending = String(created.status) === 'pending';
+        let created: Record<string, unknown> = {};
+        let policyRequiresRelease = false;
+        try {
+          created = await api.createRequest({
+            book_data: bookData,
+            context: { content_type: contentType, request_level: 'book' },
+            note,
+          });
+        } catch (e) {
+          const code = (
+            e as { response?: { data?: { code?: string } } }
+          )?.response?.data?.code;
+          if (code !== 'policy_requires_request') {
+            throw e;
+          }
+          policyRequiresRelease = true;
+        }
 
-      if (requestId != null && isPending && shelfmarkSettings.autoFulfil) {
-        const releases = await api.listReleases(media.tmdbId, contentType);
-        const release = releases[0];
-        if (release) {
-          await api.fulfilRequest(requestId, release);
-        }
-      } else if (policyRequiresRelease) {
-        const releases = await api.listReleases(media.tmdbId, contentType);
-        const release = releases[0];
-        if (!release) {
-          throw new Error('No releases found in Shelfmark');
-        }
-        const createdRelease = await api.createRequest({
-          book_data: bookData,
-          release_data: release,
-          context: {
-            source: release.source,
-            content_type: contentType,
-            request_level: 'release',
-          },
-          note,
-        });
-        const rid =
-          typeof createdRelease.id === 'number'
-            ? (createdRelease.id as number)
+        const requestId =
+          typeof created.id === 'number'
+            ? (created.id as number)
             : undefined;
-        if (
-          rid != null &&
-          String(createdRelease.status) === 'pending' &&
-          shelfmarkSettings.autoFulfil
-        ) {
-          await api.fulfilRequest(rid, release);
+        const isPending = String(created.status) === 'pending';
+
+        if (requestId != null && isPending && shelfmarkSettings.autoFulfil) {
+          const releases = await api.listReleases(media.tmdbId, contentType);
+          const release = releases[0];
+          if (release) {
+            await api.fulfilRequest(requestId, release);
+          }
+        } else if (policyRequiresRelease) {
+          const releases = await api.listReleases(media.tmdbId, contentType);
+          const release = releases[0];
+          if (!release) {
+            throw new Error(`No ${contentType} releases found in Shelfmark`);
+          }
+          const createdRelease = await api.createRequest({
+            book_data: bookData,
+            release_data: release,
+            context: {
+              source: release.source,
+              content_type: contentType,
+              request_level: 'release',
+            },
+            note,
+          });
+          const rid =
+            typeof createdRelease.id === 'number'
+              ? (createdRelease.id as number)
+              : undefined;
+          if (
+            rid != null &&
+            String(createdRelease.status) === 'pending' &&
+            shelfmarkSettings.autoFulfil
+          ) {
+            await api.fulfilRequest(rid, release);
+          }
+        }
+
+        logger.info('Sent book request to Shelfmark', {
+          label: 'Media Request',
+          requestId: entity.id,
+          mediaId: entity.media.id,
+          contentType,
+          shelfmarkRequestId: requestId,
+        });
+        return true;
+      };
+
+      // Request both formats in Shelfmark; only fail the Seerr request
+      // when neither format could be dispatched
+      const results: boolean[] = [];
+      for (const contentType of ['ebook', 'audiobook'] as const) {
+        try {
+          results.push(await dispatchForFormat(contentType));
+        } catch (e) {
+          logger.warn('Shelfmark dispatch failed for format', {
+            label: 'Media Request',
+            requestId: entity.id,
+            mediaId: entity.media.id,
+            contentType,
+            errorMessage: e instanceof Error ? e.message : String(e),
+          });
+          results.push(false);
         }
       }
-
-      logger.info('Sent book request to Shelfmark', {
-        label: 'Media Request',
-        requestId: entity.id,
-        mediaId: entity.media.id,
-        shelfmarkRequestId: requestId,
-      });
+      if (!results.some(Boolean)) {
+        throw new Error(
+          'Shelfmark dispatch failed for both ebook and audiobook'
+        );
+      }
     } catch (e) {
       try {
         const requestRepository = manager.getRepository(MediaRequest);
