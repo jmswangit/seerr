@@ -49,6 +49,17 @@ class ShelfmarkAPI {
     return (data.releases ?? []) as ShelfmarkRelease[];
   }
 
+  public async downloadRelease(
+    release: ShelfmarkRelease
+  ): Promise<Record<string, unknown>> {
+    const { data } = await axios.post(
+      `${this.baseUrl}/api/releases/download`,
+      release,
+      { headers: this.headers(), timeout: 30000 }
+    );
+    return data as Record<string, unknown>;
+  }
+
   public async fulfilRequest(
     requestId: number,
     release: ShelfmarkRelease

@@ -1332,69 +1332,67 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
       };
       const note = `Seerr request #${entity.id}`;
 
-      let created: Record<string, unknown> = {};
-      let policyRequiresRelease = false;
+      // Mirror Shelfmark's own search "add" flow: resolve the book's
+      // releases and queue the top release as a direct download. When no
+      // release exists yet, fall back to a pending book-level request for
+      // manual fulfilment in Shelfmark.
+      let dispatchedDirectly = false;
       try {
-        created = await api.createRequest({
+        const releases = await api.listReleases(media.tmdbId, contentType);
+        const release = releases[0];
+        if (release) {
+          await api.downloadRelease(release);
+          logger.info('Queued direct Shelfmark download', {
+            label: 'Media Request',
+            requestId: entity.id,
+            mediaId: entity.media.id,
+            contentType,
+            releaseSource: release.source,
+            releaseTitle: release.title,
+          });
+          dispatchedDirectly = true;
+        }
+      } catch (e) {
+        logger.warn(
+          'Direct Shelfmark download failed, falling back to pending request',
+          {
+            label: 'Media Request',
+            requestId: entity.id,
+            mediaId: entity.media.id,
+            contentType,
+            errorMessage: e instanceof Error ? e.message : String(e),
+          }
+        );
+      }
+
+      if (!dispatchedDirectly) {
+        const created = await api.createRequest({
           book_data: bookData,
           context: { content_type: contentType, request_level: 'book' },
           note,
         });
-      } catch (e) {
-        const code = (
-          e as { response?: { data?: { code?: string } } }
-        )?.response?.data?.code;
-        if (code !== 'policy_requires_request') {
-          throw e;
-        }
-        policyRequiresRelease = true;
-      }
+        const requestId =
+          typeof created.id === 'number' ? (created.id as number) : undefined;
 
-      const requestId =
-        typeof created.id === 'number' ? (created.id as number) : undefined;
-      const isPending = String(created.status) === 'pending';
-
-      if (requestId != null && isPending && shelfmarkSettings.autoFulfil) {
-        const releases = await api.listReleases(media.tmdbId, contentType);
-        const release = releases[0];
-        if (release) {
-          await api.fulfilRequest(requestId, release);
-        }
-      } else if (policyRequiresRelease) {
-        const releases = await api.listReleases(media.tmdbId, contentType);
-        const release = releases[0];
-        if (!release) {
-          throw new Error('No releases found in Shelfmark');
-        }
-        const createdRelease = await api.createRequest({
-          book_data: bookData,
-          release_data: release,
-          context: {
-            source: release.source,
-            content_type: contentType,
-            request_level: 'release',
-          },
-          note,
-        });
-        const rid =
-          typeof createdRelease.id === 'number'
-            ? (createdRelease.id as number)
-            : undefined;
         if (
-          rid != null &&
-          String(createdRelease.status) === 'pending' &&
+          requestId != null &&
+          String(created.status) === 'pending' &&
           shelfmarkSettings.autoFulfil
         ) {
-          await api.fulfilRequest(rid, release);
+          const releases = await api.listReleases(media.tmdbId, contentType);
+          const release = releases[0];
+          if (release) {
+            await api.fulfilRequest(requestId, release);
+          }
         }
-      }
 
-      logger.info('Sent book request to Shelfmark', {
-        label: 'Media Request',
-        requestId: entity.id,
-        mediaId: entity.media.id,
-        shelfmarkRequestId: requestId,
-      });
+        logger.info('Sent book request to Shelfmark', {
+          label: 'Media Request',
+          requestId: entity.id,
+          mediaId: entity.media.id,
+          shelfmarkRequestId: requestId,
+        });
+      }
     } catch (e) {
       try {
         const requestRepository = manager.getRepository(MediaRequest);
