@@ -3,6 +3,7 @@ import type { RadarrMovieOptions } from '@server/api/servarr/radarr';
 import RadarrAPI from '@server/api/servarr/radarr';
 import type { ReadarrBookOptions } from '@server/api/servarr/readarr';
 import ReadarrAPI from '@server/api/servarr/readarr';
+import ShelfmarkAPI from '@server/api/shelfmark';
 import type {
   AddSeriesOptions,
   SonarrSeries,
@@ -950,6 +951,10 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
       try {
         const mediaRepository = manager.getRepository(Media);
         const settings = getSettings();
+        if (settings.shelfmark) {
+          // Shelfmark is the configured book backend; sendToShelfmark handles dispatch
+          return;
+        }
         if (settings.readarr.length === 0 && !settings.readarr[0]) {
           logger.info(
             'No Readarr server configured, skipping request processing',
@@ -1275,6 +1280,153 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
     }
   }
 
+  public async sendToShelfmark(
+    entity: MediaRequest,
+    manager: EntityManager
+  ): Promise<void> {
+    if (
+      entity.status !== MediaRequestStatus.APPROVED ||
+      entity.type !== MediaType.BOOK
+    ) {
+      return;
+    }
+
+    const settings = getSettings();
+    const shelfmarkSettings = settings.shelfmark;
+    if (!shelfmarkSettings) {
+      return;
+    }
+
+    const mediaRepository = manager.getRepository(Media);
+    const media = await mediaRepository.findOne({
+      where: { id: entity.media.id },
+    });
+    if (!media) {
+      logger.error('Media data not found', {
+        label: 'Media Request',
+        requestId: entity.id,
+        mediaId: entity.media.id,
+      });
+      return;
+    }
+
+    try {
+      const contentType = entity.is4k ? 'audiobook' : 'ebook';
+      let title = `Book ${media.tmdbId}`;
+      let author = '';
+      try {
+        const book = await new Hardcover().getBook(media.tmdbId);
+        title = book.title;
+        author = book.contributions?.[0]?.author?.name ?? '';
+      } catch {
+        // fall back to id-only book data
+      }
+
+      const api = new ShelfmarkAPI(shelfmarkSettings);
+      const bookData = {
+        provider: 'hardcover',
+        provider_id: String(media.tmdbId),
+        title,
+        author,
+        content_type: contentType,
+      };
+      const note = `Seerr request #${entity.id}`;
+
+      let created: Record<string, unknown> = {};
+      let policyRequiresRelease = false;
+      try {
+        created = await api.createRequest({
+          book_data: bookData,
+          context: { content_type: contentType, request_level: 'book' },
+          note,
+        });
+      } catch (e) {
+        const code = (
+          e as { response?: { data?: { code?: string } } }
+        )?.response?.data?.code;
+        if (code !== 'policy_requires_request') {
+          throw e;
+        }
+        policyRequiresRelease = true;
+      }
+
+      const requestId =
+        typeof created.id === 'number' ? (created.id as number) : undefined;
+      const isPending = String(created.status) === 'pending';
+
+      if (requestId != null && isPending && shelfmarkSettings.autoFulfil) {
+        const releases = await api.listReleases(media.tmdbId, contentType);
+        const release = releases[0];
+        if (release) {
+          await api.fulfilRequest(requestId, release);
+        }
+      } else if (policyRequiresRelease) {
+        const releases = await api.listReleases(media.tmdbId, contentType);
+        const release = releases[0];
+        if (!release) {
+          throw new Error('No releases found in Shelfmark');
+        }
+        const createdRelease = await api.createRequest({
+          book_data: bookData,
+          release_data: release,
+          context: {
+            source: release.source,
+            content_type: contentType,
+            request_level: 'release',
+          },
+          note,
+        });
+        const rid =
+          typeof createdRelease.id === 'number'
+            ? (createdRelease.id as number)
+            : undefined;
+        if (
+          rid != null &&
+          String(createdRelease.status) === 'pending' &&
+          shelfmarkSettings.autoFulfil
+        ) {
+          await api.fulfilRequest(rid, release);
+        }
+      }
+
+      logger.info('Sent book request to Shelfmark', {
+        label: 'Media Request',
+        requestId: entity.id,
+        mediaId: entity.media.id,
+        shelfmarkRequestId: requestId,
+      });
+    } catch (e) {
+      try {
+        const requestRepository = manager.getRepository(MediaRequest);
+        entity.status = MediaRequestStatus.FAILED;
+        await requestRepository.save(entity);
+      } catch (saveError) {
+        logger.error('Failed to mark request as FAILED', {
+          label: 'Media Request',
+          requestId: entity.id,
+          errorMessage:
+            saveError instanceof Error ? saveError.message : String(saveError),
+        });
+      }
+
+      logger.warn(
+        'Something went wrong sending book request to Shelfmark, marking status as FAILED',
+        {
+          label: 'Media Request',
+          requestId: entity.id,
+          mediaId: entity.media.id,
+          errorMessage: e instanceof Error ? e.message : String(e),
+        }
+      );
+
+      MediaRequest.sendNotification(
+        entity,
+        media,
+        Notification.MEDIA_FAILED
+      );
+    }
+  }
+
   public async updateParentStatus(
     manager: EntityManager,
     entity: MediaRequest
@@ -1508,6 +1660,7 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
       await this.sendToRadarr(event.entity as MediaRequest, event.manager);
       await this.sendToSonarr(event.entity as MediaRequest, event.manager);
       await this.sendToReadarr(event.entity as MediaRequest, event.manager);
+      await this.sendToShelfmark(event.entity as MediaRequest, event.manager);
     } catch (e) {
       logger.error('Error while sending to *arr in afterUpdate subscriber', {
         label: 'Media Request',
@@ -1553,6 +1706,7 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
       await this.sendToRadarr(event.entity as MediaRequest, event.manager);
       await this.sendToSonarr(event.entity as MediaRequest, event.manager);
       await this.sendToReadarr(event.entity as MediaRequest, event.manager);
+      await this.sendToShelfmark(event.entity as MediaRequest, event.manager);
     } catch (e) {
       logger.error('Error while sending to *arr in afterInsert subscriber', {
         label: 'Media Request',

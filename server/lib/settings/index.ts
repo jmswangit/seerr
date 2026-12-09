@@ -97,6 +97,18 @@ export interface AudiobookshelfSettings {
   syncEnabled: boolean;
 }
 
+export interface ShelfmarkSettings {
+  hostname: string;
+  port: number;
+  useSsl: boolean;
+  // Shelfmark static API key (admin-equivalent; see Shelfmark API Access docs)
+  apiKey: string;
+  // When true, Seerr picks the first Shelfmark release and fulfils the
+  // request immediately; when false, requests stay pending for manual
+  // fulfilment in Shelfmark
+  autoFulfil: boolean;
+}
+
 export interface TautulliSettings {
   hostname?: string;
   port?: number;
@@ -437,6 +449,7 @@ export interface AllSettings {
   jellyfin: JellyfinSettings;
   oidc: OidcSettings;
   audiobookshelf: AudiobookshelfSettings | null;
+  shelfmark: ShelfmarkSettings | null;
   tautulli: TautulliSettings;
   radarr: RadarrSettings[];
   sonarr: SonarrSettings[];
@@ -500,6 +513,14 @@ class Settings {
 
   set audiobookshelf(data: AudiobookshelfSettings | null) {
     this.data.audiobookshelf = data;
+  }
+
+  get shelfmark(): ShelfmarkSettings | null {
+    return this.data.shelfmark ?? null;
+  }
+
+  set shelfmark(data: ShelfmarkSettings | null) {
+    this.data.shelfmark = data;
   }
 
   get tautulli(): TautulliSettings {
@@ -821,6 +842,7 @@ class Settings {
         providers: [],
       },
       audiobookshelf: null,
+      shelfmark: null,
       tautulli: {},
       metadataSettings: {
         tv: MetadataProviderType.TMDB,

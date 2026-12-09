@@ -1,9 +1,14 @@
 import AudiobookshelfAPI from '@server/api/audiobookshelf';
 import Hardcover from '@server/api/hardcover';
 import type { HardcoverBookResult } from '@server/api/hardcover/interfaces';
-import { MediaStatus, MediaType } from '@server/constants/media';
+import {
+  MediaRequestStatus,
+  MediaStatus,
+  MediaType,
+} from '@server/constants/media';
 import { getRepository } from '@server/datasource';
 import Media from '@server/entity/Media';
+import { MediaRequest } from '@server/entity/MediaRequest';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 import axios from 'axios';
@@ -266,6 +271,27 @@ class AudiobookshelfScanner {
         }
         await mediaRepository.save(media);
         updated++;
+
+        if (!blocked) {
+          // Complete approved book requests whose format is now available
+          const requestRepository = getRepository(MediaRequest);
+          const openRequests = await requestRepository.find({
+            where: {
+              media: { id: media.id },
+              type: MediaType.BOOK,
+              status: MediaRequestStatus.APPROVED,
+            },
+          });
+          for (const r of openRequests) {
+            if (
+              (r.is4k && media.status4k === MediaStatus.AVAILABLE) ||
+              (!r.is4k && media.status === MediaStatus.AVAILABLE)
+            ) {
+              r.status = MediaRequestStatus.COMPLETED;
+              await requestRepository.save(r);
+            }
+          }
+        }
       }
 
       logger.info(
