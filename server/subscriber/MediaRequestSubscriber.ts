@@ -1314,10 +1314,12 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
       const contentType = entity.is4k ? 'audiobook' : 'ebook';
       let title = `Book ${media.tmdbId}`;
       let author = '';
+      let preview = '';
       try {
         const book = await new Hardcover().getBook(media.tmdbId);
         title = book.title;
         author = book.contributions?.[0]?.author?.name ?? '';
+        preview = book.image?.url ?? '';
       } catch {
         // fall back to id-only book data
       }
@@ -1329,6 +1331,7 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
         title,
         author,
         content_type: contentType,
+        ...(preview ? { preview } : {}),
       };
       const note = `Seerr request #${entity.id}`;
 
