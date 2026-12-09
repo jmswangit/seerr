@@ -60,6 +60,21 @@ class ShelfmarkAPI {
     return data as Record<string, unknown>;
   }
 
+  public async fulfilRequestSides(
+    requestId: number,
+    sides: {
+      ebook_release_data?: ShelfmarkRelease;
+      audiobook_release_data?: ShelfmarkRelease;
+    }
+  ): Promise<Record<string, unknown>> {
+    const { data } = await axios.post(
+      `${this.baseUrl}/api/admin/requests/${requestId}/fulfil`,
+      sides,
+      { headers: this.headers(), timeout: 30000 }
+    );
+    return data as Record<string, unknown>;
+  }
+
   public async fulfilRequest(
     requestId: number,
     release: ShelfmarkRelease

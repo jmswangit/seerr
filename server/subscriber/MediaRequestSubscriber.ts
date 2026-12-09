@@ -3,7 +3,7 @@ import type { RadarrMovieOptions } from '@server/api/servarr/radarr';
 import RadarrAPI from '@server/api/servarr/radarr';
 import type { ReadarrBookOptions } from '@server/api/servarr/readarr';
 import ReadarrAPI from '@server/api/servarr/readarr';
-import ShelfmarkAPI from '@server/api/shelfmark';
+import ShelfmarkAPI, { type ShelfmarkRelease } from '@server/api/shelfmark';
 import type {
   AddSeriesOptions,
   SonarrSeries,
@@ -1331,6 +1331,61 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
         content_type: contentType,
       };
       const note = `Seerr request #${entity.id}`;
+
+      // Primary path: one combined ebook+audiobook request in Shelfmark,
+      // pending for manual fulfilment in its book view (or auto-fulfilled
+      // on both sides when configured). Falls back to a direct download
+      // of the requested format when combined requests are unavailable.
+      let combinedRequestId: number | undefined;
+      try {
+        const createdBoth = await api.createRequest({
+          book_data: { ...bookData, content_type: 'both' },
+          context: { content_type: 'both', request_level: 'book' },
+          note,
+        });
+        if (typeof createdBoth.id === 'number') {
+          combinedRequestId = createdBoth.id as number;
+          if (
+            String(createdBoth.status) === 'pending' &&
+            shelfmarkSettings.autoFulfil
+          ) {
+            const [ebookReleases, audiobookReleases] = await Promise.all([
+              api.listReleases(media.tmdbId, 'ebook'),
+              api.listReleases(media.tmdbId, 'audiobook'),
+            ]);
+            const sides: {
+              ebook_release_data?: ShelfmarkRelease;
+              audiobook_release_data?: ShelfmarkRelease;
+            } = {};
+            if (ebookReleases[0]) sides.ebook_release_data = ebookReleases[0];
+            if (audiobookReleases[0])
+              sides.audiobook_release_data = audiobookReleases[0];
+            if (Object.keys(sides).length) {
+              await api.fulfilRequestSides(combinedRequestId, sides);
+            }
+          }
+          logger.info('Sent combined book request to Shelfmark', {
+            label: 'Media Request',
+            requestId: entity.id,
+            mediaId: entity.media.id,
+            shelfmarkRequestId: combinedRequestId,
+          });
+        }
+      } catch (e) {
+        logger.warn(
+          'Combined Shelfmark request failed, falling back to direct download',
+          {
+            label: 'Media Request',
+            requestId: entity.id,
+            mediaId: entity.media.id,
+            errorMessage: e instanceof Error ? e.message : String(e),
+          }
+        );
+      }
+
+      if (combinedRequestId != null) {
+        return;
+      }
 
       // Mirror Shelfmark's own search "add" flow: resolve the book's
       // releases and queue the top release as a direct download. When no
