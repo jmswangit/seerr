@@ -28,7 +28,7 @@ class ShelfmarkAPI {
     const { data } = await axios.post(
       `${this.baseUrl}/api/requests`,
       payload,
-      { headers: this.headers(), timeout: 30000 }
+      { headers: this.headers(), timeout: 180000 }
     );
     return data as Record<string, unknown>;
   }
@@ -55,7 +55,7 @@ class ShelfmarkAPI {
     const { data } = await axios.post(
       `${this.baseUrl}/api/releases/download`,
       release,
-      { headers: this.headers(), timeout: 30000 }
+      { headers: this.headers(), timeout: 180000 }
     );
     return data as Record<string, unknown>;
   }
@@ -70,7 +70,7 @@ class ShelfmarkAPI {
     const { data } = await axios.post(
       `${this.baseUrl}/api/admin/requests/${requestId}/fulfil`,
       sides,
-      { headers: this.headers(), timeout: 30000 }
+      { headers: this.headers(), timeout: 180000 }
     );
     return data as Record<string, unknown>;
   }
@@ -82,7 +82,7 @@ class ShelfmarkAPI {
     const { data } = await axios.post(
       `${this.baseUrl}/api/admin/requests/${requestId}/fulfil`,
       { release_data: release },
-      { headers: this.headers(), timeout: 30000 }
+      { headers: this.headers(), timeout: 180000 }
     );
     return data as Record<string, unknown>;
   }
