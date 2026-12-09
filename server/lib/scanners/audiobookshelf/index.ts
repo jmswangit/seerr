@@ -254,6 +254,14 @@ class AudiobookshelfScanner {
           media.status === MediaStatus.DELETED;
         media.audiobookshelfId = item.id;
         if (!blocked) {
+          if (typeof item.addedAt === 'number' && item.addedAt > 0) {
+            // Order imported books in Recently Added by when they were
+            // added to Audiobookshelf, shifted back two days so genuinely
+            // recent requests still surface first
+            media.mediaAddedAt = new Date(
+              item.addedAt - 2 * 24 * 60 * 60 * 1000
+            );
+          }
           if (item.media?.ebookFile != null || item.media?.ebookFormat) {
             media.status = MediaStatus.AVAILABLE;
           }

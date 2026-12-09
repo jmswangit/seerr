@@ -4,6 +4,7 @@ import axios from 'axios';
 export interface AbsLibraryItem {
   id: string;
   libraryId: string;
+  addedAt?: number;
   media?: {
     ebookFormat?: string | null;
     ebookFile?: unknown;
