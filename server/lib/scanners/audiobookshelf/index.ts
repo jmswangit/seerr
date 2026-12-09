@@ -245,6 +245,11 @@ class AudiobookshelfScanner {
               mediaType: MediaType.BOOK,
               tmdbId: hcId,
             });
+            // Backdate imported books by two days so they don't flood the
+            // Recently Added section ahead of genuinely recent requests
+            media.mediaAddedAt = new Date(
+              Date.now() - 2 * 24 * 60 * 60 * 1000
+            );
             created++;
           }
         }
