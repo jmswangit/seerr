@@ -304,6 +304,7 @@ export interface HardcoverBookDetails {
   reviews_count: number;
   slug: string;
   pages: number;
+  users_count?: number;
   cached_tags: Tags;
   contributions: BookContribution[];
   book_series: {

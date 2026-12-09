@@ -1315,11 +1315,66 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
       let title = `Book ${media.tmdbId}`;
       let author = '';
       let preview = '';
+      let description = '';
+      let year = '';
+      let subtitle = '';
+      let seriesName = '';
+      let seriesPosition: number | undefined;
+      let seriesCount: number | undefined;
+      const displayFields: { label: string; value: string; icon?: string }[] = [];
       try {
         const book = await new Hardcover().getBook(media.tmdbId);
         title = book.title;
         author = book.contributions?.[0]?.author?.name ?? '';
         preview = book.image?.url ?? '';
+        description = book.description ?? '';
+        year = book.release_date?.slice(0, 4) ?? '';
+        subtitle = book.subtitle ?? '';
+        const series = book.book_series?.[0];
+        seriesName = series?.series?.name ?? '';
+        seriesPosition = series?.position;
+        seriesCount =
+          series?.series?.books_count ?? series?.series?.primary_books_count;
+        // Mirror the searched-book summary fields Shelfmark renders from
+        // live provider data, so the fulfil page matches it.
+        if (book.rating) {
+          displayFields.push({
+            label: 'Rating',
+            value: String(Math.round(book.rating * 10) / 10),
+            icon: 'star',
+          });
+        }
+        if (book.ratings_count) {
+          displayFields.push({
+            label: 'Ratings',
+            value: book.ratings_count.toLocaleString('en-US'),
+            icon: 'ratings',
+          });
+        }
+        if (book.users_count) {
+          displayFields.push({
+            label: 'Readers',
+            value: book.users_count.toLocaleString('en-US'),
+            icon: 'users',
+          });
+        }
+        if (book.pages) {
+          displayFields.push({
+            label: 'Pages',
+            value: String(book.pages),
+            icon: 'book',
+          });
+        }
+        const narrators = (book.default_audio_edition?.contributions ?? [])
+          .map((c) => c.author?.name)
+          .filter(Boolean);
+        if (narrators.length) {
+          displayFields.push({
+            label: 'Narrator',
+            value: narrators.join(', '),
+            icon: 'microphone',
+          });
+        }
       } catch {
         // fall back to id-only book data
       }
@@ -1332,6 +1387,13 @@ export class MediaRequestSubscriber implements EntitySubscriberInterface<MediaRe
         author,
         content_type: contentType,
         ...(preview ? { preview } : {}),
+        ...(description ? { description } : {}),
+        ...(year ? { year } : {}),
+        ...(subtitle ? { subtitle } : {}),
+        ...(seriesName ? { series_name: seriesName } : {}),
+        ...(seriesPosition != null ? { series_position: seriesPosition } : {}),
+        ...(seriesCount ? { series_count: seriesCount } : {}),
+        ...(displayFields.length ? { display_fields: displayFields } : {}),
       };
       const note = `Seerr request #${entity.id}`;
 

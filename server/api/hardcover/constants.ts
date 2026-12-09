@@ -65,6 +65,14 @@ export const BOOK = `
       }
     }
   }
+  book_series {
+    position
+    series {
+      name
+      books_count
+      primary_books_count
+    }
+  }
 `;
 
 export const BOOK_RESULT = `
