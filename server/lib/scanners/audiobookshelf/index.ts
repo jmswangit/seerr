@@ -16,6 +16,7 @@ import axios from 'axios';
 type SearchBookHit = HardcoverBookResult & {
   isbns?: string[];
   author_names?: string[];
+  alternative_titles?: string[];
 };
 
 const normIsbn = (s?: string | null): string =>
@@ -219,16 +220,35 @@ class AudiobookshelfScanner {
                   page: 1,
                 });
                 const hits = results as SearchBookHit[];
-                const matches = hits.filter(
-                  (h) =>
-                    h.media_type === 'book' &&
-                    normTitle(h.title) === normTitle(coreTitle) &&
-                    (!authorSurname ||
-                      !h.author_names?.length ||
-                      (h.author_names ?? []).some(
-                        (n) => surname(n) === authorSurname
-                      ))
-                );
+                const coreNorm = normTitle(coreTitle);
+                const matches = hits.filter((h) => {
+                  if (h.media_type !== 'book') {
+                    return false;
+                  }
+                  const hcTitle = normTitle(h.title);
+                  const altTitles = (h.alternative_titles ?? []).map((t) =>
+                    normTitle(t)
+                  );
+                  // Hardcover titles often carry a subtitle the ABS title
+                  // lacks (or vice versa): accept an exact match, an
+                  // alternative-title match, or a subtitle continuation of
+                  // a reasonably specific core title. The unique-match and
+                  // author-surname requirements below guard against sequels.
+                  const exact = hcTitle === coreNorm || altTitles.includes(coreNorm);
+                  const subtitlePrefix =
+                    coreNorm.split(' ').length >= 3 &&
+                    hcTitle.startsWith(coreNorm + ' ');
+                  if (!exact && !subtitlePrefix) {
+                    return false;
+                  }
+                  return (
+                    !authorSurname ||
+                    !h.author_names?.length ||
+                    (h.author_names ?? []).some(
+                      (n) => surname(n) === authorSurname
+                    )
+                  );
+                });
                 if (matches.length === 1) {
                   hcId = matches[0].id;
                   titleCache.set(cacheKey, hcId);
