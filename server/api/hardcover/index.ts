@@ -501,13 +501,11 @@ class Hardcover extends ExternalAPI {
       .map((entry) => entry.book?.id)
       .filter((id): id is number => typeof id === 'number');
 
-    const ids = Array.from(
+    const candidateIds = Array.from(
       new Set([...seriesBookIds, ...(book.cached_similar_book_ids ?? [])])
-    )
-      .filter((id) => id !== bookId)
-      .slice(0, 50);
+    ).filter((id) => id !== bookId);
 
-    if (!ids.length) {
+    if (!candidateIds.length) {
       return {
         data: { books: [] },
         page: 1,
@@ -516,7 +514,46 @@ class Hardcover extends ExternalAPI {
       };
     }
 
-    const data = await this.getBooks(ids);
+    // Keep English, non-compilation editions only: Hardcover's similar list
+    // and series listings include foreign editions and box sets.
+    const englishData = await this.post<BookResponse>('/', {
+      query: `
+        query Books_similar_english($ids: [Int!]!) {
+          books(
+            where: {
+              id: { _in: $ids }
+              compilation: { _eq: false }
+              _or: [
+                { default_physical_edition: { language_id: { _eq: 1 } } }
+                { default_ebook_edition: { language_id: { _eq: 1 } } }
+                { default_audio_edition: { language_id: { _eq: 1 } } }
+              ]
+            }
+          ) {
+            id
+          }
+        }
+      `,
+      variables: { ids: candidateIds.slice(0, 50) },
+    });
+    const englishIds = new Set(
+      (englishData.data.books ?? []).map((b) => b.id)
+    );
+    const filteredIds = candidateIds.filter((id) => englishIds.has(id));
+    const ids = (filteredIds.length ? filteredIds : candidateIds).slice(0, 50);
+
+    const fetched = await this.getBooks(ids);
+    // Dedupe different editions of the same work by normalized title.
+    const seenTitles = new Set<string>();
+    const dedupedBooks = fetched.books.filter((b) => {
+      const key = b.title.toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (!key || seenTitles.has(key)) {
+        return false;
+      }
+      seenTitles.add(key);
+      return true;
+    });
+    const data = { books: dedupedBooks };
     return {
       data,
       page: 1,
