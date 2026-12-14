@@ -323,6 +323,7 @@ export interface HardcoverBookDetails {
   slug: string;
   pages: number;
   users_count?: number;
+  cached_similar_book_ids?: number[];
   cached_tags: Tags;
   contributions: BookContribution[];
   book_series: {

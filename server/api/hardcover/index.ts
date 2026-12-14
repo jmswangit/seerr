@@ -491,6 +491,40 @@ class Hardcover extends ExternalAPI {
     }
   };
 
+  /** Other books in the same (featured) series first, then Hardcover's similar books. */
+  public getSimilarBooks = async (bookId: number): Promise<BookResponse> => {
+    const book = await this.getBook(bookId);
+
+    const seriesBookIds = (
+      book.book_series?.[0]?.series?.book_series ?? []
+    )
+      .map((entry) => entry.book?.id)
+      .filter((id): id is number => typeof id === 'number');
+
+    const ids = Array.from(
+      new Set([...seriesBookIds, ...(book.cached_similar_book_ids ?? [])])
+    )
+      .filter((id) => id !== bookId)
+      .slice(0, 50);
+
+    if (!ids.length) {
+      return {
+        data: { books: [] },
+        page: 1,
+        total_results: 0,
+        total_pages: 1,
+      };
+    }
+
+    const data = await this.getBooks(ids);
+    return {
+      data,
+      page: 1,
+      total_results: data.books.length,
+      total_pages: 1,
+    };
+  };
+
   public getSeries = async (seriesId: number): Promise<HardcoverSeries> => {
     try {
       const data = await this.post<SeriesByPKResponse>('/', {

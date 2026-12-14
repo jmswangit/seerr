@@ -7629,6 +7629,40 @@ paths:
           description: Status must be approve or decline
         '409':
           description: Only pending requests can be approved or declined
+  /book/{bookId}/similar:
+    get:
+      summary: Get similar books
+      description: Returns books in the same series followed by Hardcover similar books.
+      tags:
+        - books
+      parameters:
+        - in: path
+          name: bookId
+          required: true
+          schema:
+            type: number
+            example: 337401
+      responses:
+        '200':
+          description: Results
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  page:
+                    type: number
+                    example: 1
+                  totalPages:
+                    type: number
+                    example: 1
+                  totalResults:
+                    type: number
+                    example: 20
+                  results:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/BookResult'
   /book/{bookId}/ratings:
     get:
       summary: Get external book ratings

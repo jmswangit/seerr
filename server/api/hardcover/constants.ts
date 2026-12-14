@@ -23,6 +23,7 @@ export const BOOK = `
   description
   users_count
   release_date
+  cached_similar_book_ids
   rating
   ratings_count
   reviews_count

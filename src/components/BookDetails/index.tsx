@@ -9,6 +9,7 @@ import PageTitle from '@app/components/Common/PageTitle';
 import Tag from '@app/components/Common/Tag';
 import Tooltip from '@app/components/Common/Tooltip';
 import IssueModal from '@app/components/IssueModal';
+import MediaSlider from '@app/components/MediaSlider';
 import ManageSlideOver from '@app/components/ManageSlideOver';
 import RequestButton from '@app/components/RequestButton';
 import Slider from '@app/components/Slider';
@@ -54,6 +55,7 @@ const messages = defineMessages('components.BookDetails', {
   language: 'Language',
   hardcover: 'Hardcover',
   viewonhardcover: 'View on Hardcover',
+  similarbooks: 'Similar Books',
   isbn: 'ISBN',
   format: 'Format',
   audiobookduration: 'Audiobook Duration',
@@ -445,7 +447,13 @@ const BookDetails = ({ book }: BookDetailsProps) => {
                       key={`genre-${genre.tagSlug}`}
                       className="mb-2 mr-2 inline-flex last:mr-0"
                     >
-                      <Tag>{genre.tag}</Tag>
+                      <Link
+                        href={`/discover/books?genre=${encodeURIComponent(
+                          genre.tagSlug
+                        )}`}
+                      >
+                        <Tag>{genre.tag}</Tag>
+                      </Link>
                     </span>
                   ))}
                 </div>
@@ -689,6 +697,12 @@ const BookDetails = ({ book }: BookDetailsProps) => {
           />
         </>
       )}
+      <MediaSlider
+        sliderKey="similar-books"
+        title={intl.formatMessage(messages.similarbooks)}
+        url={`/api/v1/book/${data.id}/similar`}
+        hideWhenEmpty
+      />
       <div className="extra-bottom-space relative" />
     </div>
   );
