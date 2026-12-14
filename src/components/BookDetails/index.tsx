@@ -71,6 +71,13 @@ const RATING_SOURCE_LABELS: Record<BookRating['source'], string> = {
   storygraph: 'StoryGraph',
 };
 
+const RATING_SOURCE_LOGOS: Record<BookRating['source'], string> = {
+  amazon: '/logos/amazon.png',
+  fable: '/logos/fable.png',
+  goodreads: '/logos/goodreads.png',
+  storygraph: '/logos/storygraph.png',
+};
+
 const formatRatingCount = (count: number): string =>
   new Intl.NumberFormat('en', {
     notation: 'compact',
@@ -553,8 +560,16 @@ const BookDetails = ({ book }: BookDetailsProps) => {
                         : ''
                     }`}
                   >
-                    <span>{RATING_SOURCE_LABELS[rating.source]}</span>
-                    <span>{rating.rating.toFixed(1)} ★</span>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={RATING_SOURCE_LOGOS[rating.source]}
+                    alt={RATING_SOURCE_LABELS[rating.source]}
+                    width={16}
+                    height={16}
+                    className="shrink-0 rounded object-cover ring-1 ring-white/15"
+                    style={{ width: 16, height: 16, borderRadius: 4 }}
+                  />
+                  <span>{rating.rating.toFixed(1)}</span>
                     {rating.count ? (
                       <span className="opacity-70">
                         ({formatRatingCount(rating.count)})
