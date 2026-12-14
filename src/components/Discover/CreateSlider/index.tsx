@@ -58,6 +58,12 @@ const messages = defineMessages('components.Discover.CreateSlider', {
   sortuserscount: 'Most users',
   sortnewest: 'Newest',
   sortoldest: 'Oldest',
+  sortnewestdate: 'Release date (newest)',
+  sortoldestdate: 'Release date (oldest)',
+  releasewindow: 'Release window',
+  anyrelease: 'Any release date',
+  recentrelease: 'Recently released (90 days)',
+  upcomingrelease: 'Upcoming (12 months)',
   minrating: 'Min rating',
   minratingscount: 'Min ratings',
   yearfrom: 'Year from',
@@ -86,6 +92,7 @@ type BookFilterValues = {
   minRatingsCount: string;
   yearFrom: string;
   yearTo: string;
+  releaseWindow: string;
   excludeAbs: boolean;
 };
 
@@ -96,6 +103,7 @@ const DEFAULT_BOOK_FILTERS: BookFilterValues = {
   minRatingsCount: '',
   yearFrom: '',
   yearTo: '',
+  releaseWindow: '',
   excludeAbs: false,
 };
 
@@ -114,6 +122,7 @@ const parseBookFilters = (data?: string): BookFilterValues => {
       minRatingsCount: str('minRatingsCount'),
       yearFrom: str('yearFrom'),
       yearTo: str('yearTo'),
+      releaseWindow: str('releaseWindow'),
       excludeAbs: parsed.excludeAbs === true || parsed.excludeAbs === 'true' || parsed.excludeAbs === '1',
     };
   } catch {
@@ -129,6 +138,7 @@ const serializeBookFilters = (values: BookFilterValues): string => {
   if (values.minRatingsCount) out.minRatingsCount = values.minRatingsCount;
   if (values.yearFrom) out.yearFrom = values.yearFrom;
   if (values.yearTo) out.yearTo = values.yearTo;
+  if (values.releaseWindow) out.releaseWindow = values.releaseWindow;
   if (values.excludeAbs) out.excludeAbs = true;
   return JSON.stringify(out);
 };
@@ -140,6 +150,14 @@ const BOOK_SORT_OPTIONS = [
   { value: 'users_count', labelKey: 'sortuserscount' },
   { value: 'release_year_desc', labelKey: 'sortnewest' },
   { value: 'release_year_asc', labelKey: 'sortoldest' },
+  { value: 'release_date_desc', labelKey: 'sortnewestdate' },
+  { value: 'release_date_asc', labelKey: 'sortoldestdate' },
+] as const;
+
+const BOOK_RELEASE_WINDOW_OPTIONS = [
+  { value: '', labelKey: 'anyrelease' },
+  { value: 'recent', labelKey: 'recentrelease' },
+  { value: 'upcoming', labelKey: 'upcomingrelease' },
 ] as const;
 
 const bookFilterInputClassName =
@@ -205,6 +223,25 @@ const HardcoverBookFilterFields = ({
           onChange={(e) => update({ sortBy: e.target.value })}
         >
           {BOOK_SORT_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {intl.formatMessage(
+                messages[option.labelKey as keyof typeof messages]
+              )}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="flex flex-col">
+        <label htmlFor="hardcover-release-window" className="mb-1 text-sm text-gray-300">
+          {intl.formatMessage(messages.releasewindow)}
+        </label>
+        <select
+          id="hardcover-release-window"
+          className={bookFilterInputClassName}
+          value={values.releaseWindow}
+          onChange={(e) => update({ releaseWindow: e.target.value })}
+        >
+          {BOOK_RELEASE_WINDOW_OPTIONS.map((option) => (
             <option key={option.value} value={option.value}>
               {intl.formatMessage(
                 messages[option.labelKey as keyof typeof messages]

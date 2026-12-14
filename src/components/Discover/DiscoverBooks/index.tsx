@@ -26,6 +26,12 @@ const messages = defineMessages('components.Discover.DiscoverBooks', {
   sortuserscount: 'Most users',
   sortnewest: 'Newest',
   sortoldest: 'Oldest',
+  sortnewestdate: 'Release date (newest)',
+  sortoldestdate: 'Release date (oldest)',
+  releasewindow: 'Release window',
+  anyrelease: 'Any release date',
+  recentrelease: 'Recently released (90 days)',
+  upcomingrelease: 'Upcoming (12 months)',
   minrating: 'Min rating',
   minratingscount: 'Min ratings',
   yearfrom: 'Year from',
@@ -42,6 +48,14 @@ const SORT_OPTIONS = [
   { value: 'users_count', labelKey: 'sortuserscount' },
   { value: 'release_year_desc', labelKey: 'sortnewest' },
   { value: 'release_year_asc', labelKey: 'sortoldest' },
+  { value: 'release_date_desc', labelKey: 'sortnewestdate' },
+  { value: 'release_date_asc', labelKey: 'sortoldestdate' },
+] as const;
+
+const RELEASE_WINDOW_OPTIONS = [
+  { value: '', labelKey: 'anyrelease' },
+  { value: 'recent', labelKey: 'recentrelease' },
+  { value: 'upcoming', labelKey: 'upcomingrelease' },
 ] as const;
 
 const inputClassName =
@@ -62,6 +76,7 @@ const DiscoverBooks = () => {
   const [minRatingsCount, setMinRatingsCount] = useState('');
   const [yearFrom, setYearFrom] = useState('');
   const [yearTo, setYearTo] = useState('');
+  const [releaseWindow, setReleaseWindow] = useState('');
   const [excludeAbs, setExcludeAbs] = useState(false);
 
   // Keep the form in sync when filters arrive via URL (e.g. a homepage slider link).
@@ -82,6 +97,11 @@ const DiscoverBooks = () => {
       typeof router.query.yearFrom === 'string' ? router.query.yearFrom : ''
     );
     setYearTo(typeof router.query.yearTo === 'string' ? router.query.yearTo : '');
+    setReleaseWindow(
+      typeof router.query.releaseWindow === 'string'
+        ? router.query.releaseWindow
+        : ''
+    );
     setExcludeAbs(
       router.query.excludeAbs === '1' || router.query.excludeAbs === 'true'
     );
@@ -121,6 +141,7 @@ const DiscoverBooks = () => {
       minRatingsCount: minRatingsCount || undefined,
       yearFrom: yearFrom || undefined,
       yearTo: yearTo || undefined,
+      releaseWindow: releaseWindow || undefined,
       excludeAbs: excludeAbs ? '1' : undefined,
     });
   };
@@ -132,6 +153,7 @@ const DiscoverBooks = () => {
     setMinRatingsCount('');
     setYearFrom('');
     setYearTo('');
+    setReleaseWindow('');
     setExcludeAbs(false);
     batchUpdateQueryParams({
       genre: undefined,
@@ -140,6 +162,7 @@ const DiscoverBooks = () => {
       minRatingsCount: undefined,
       yearFrom: undefined,
       yearTo: undefined,
+      releaseWindow: undefined,
       excludeAbs: undefined,
     });
   };
@@ -180,6 +203,25 @@ const DiscoverBooks = () => {
             onChange={(e) => setSortBy(e.target.value)}
           >
             {SORT_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {intl.formatMessage(
+                  messages[option.labelKey as keyof typeof messages]
+                )}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex flex-col">
+          <label htmlFor="book-release-window" className="mb-1 text-sm text-gray-300">
+            {intl.formatMessage(messages.releasewindow)}
+          </label>
+          <select
+            id="book-release-window"
+            className={inputClassName}
+            value={releaseWindow}
+            onChange={(e) => setReleaseWindow(e.target.value)}
+          >
+            {RELEASE_WINDOW_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
                 {intl.formatMessage(
                   messages[option.labelKey as keyof typeof messages]

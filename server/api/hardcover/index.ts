@@ -34,7 +34,11 @@ export type BookSortBy =
   | 'ratings_count'
   | 'users_count'
   | 'release_year_desc'
-  | 'release_year_asc';
+  | 'release_year_asc'
+  | 'release_date_desc'
+  | 'release_date_asc';
+
+export type BookReleaseWindow = 'recent' | 'upcoming';
 
 export interface BookDiscoverFilters {
   genre?: string;
@@ -42,6 +46,7 @@ export interface BookDiscoverFilters {
   minRatingsCount?: number;
   yearFrom?: number;
   yearTo?: number;
+  releaseWindow?: BookReleaseWindow;
   sortBy?: BookSortBy;
 }
 
@@ -61,6 +66,8 @@ const BOOK_SORT_ORDER: Record<Exclude<BookSortBy, 'trending'>, string> = {
   users_count: '{users_count: desc}',
   release_year_desc: '{release_year: desc}',
   release_year_asc: '{release_year: asc}',
+  release_date_desc: '{release_date: desc}',
+  release_date_asc: '{release_date: asc}',
 };
 
 const hasBookFilters = (filters?: BookDiscoverFilters): boolean =>
@@ -71,8 +78,27 @@ const hasBookFilters = (filters?: BookDiscoverFilters): boolean =>
     filters.minRatingsCount ||
     filters.yearFrom ||
     filters.yearTo ||
+    filters.releaseWindow ||
     (filters.sortBy && filters.sortBy !== 'trending')
   );
+
+/** Inclusive release_date range for a named window, relative to today (UTC). */
+const releaseWindowRange = (
+  window: BookReleaseWindow
+): { gte: string; lte: string } => {
+  const toIso = (date: Date) => date.toISOString().split('T')[0];
+  const today = new Date();
+  if (window === 'upcoming') {
+    const from = new Date(today);
+    from.setUTCDate(from.getUTCDate() + 1);
+    const to = new Date(today);
+    to.setUTCDate(to.getUTCDate() + 366);
+    return { gte: toIso(from), lte: toIso(to) };
+  }
+  const from = new Date(today);
+  from.setUTCDate(from.getUTCDate() - 90);
+  return { gte: toIso(from), lte: toIso(today) };
+};
 
 export const getHeader = (tags: Tags): string | null => {
   if (!tags.Genre?.length) {
@@ -254,8 +280,14 @@ class Hardcover extends ExternalAPI {
       typeof f.yearTo === 'number' && Number.isFinite(f.yearTo)
         ? Math.floor(f.yearTo)
         : undefined;
-    const sortBy =
-      f.sortBy && f.sortBy !== 'trending' ? f.sortBy : 'users_count';
+    let sortBy = f.sortBy && f.sortBy !== 'trending' ? f.sortBy : 'users_count';
+    if (!f.sortBy || f.sortBy === 'trending') {
+      if (f.releaseWindow === 'upcoming') {
+        sortBy = 'release_date_asc';
+      } else if (f.releaseWindow === 'recent') {
+        sortBy = 'release_date_desc';
+      }
+    }
     const orderBy = BOOK_SORT_ORDER[sortBy];
 
     const whereParts = [
@@ -283,6 +315,12 @@ class Hardcover extends ExternalAPI {
         yearParts.push(`_lte: ${yearTo}`);
       }
       whereParts.push(`release_year: {${yearParts.join(', ')}}`);
+    }
+    if (f.releaseWindow === 'recent' || f.releaseWindow === 'upcoming') {
+      const range = releaseWindowRange(f.releaseWindow);
+      whereParts.push(
+        `release_date: {_gte: "${range.gte}", _lte: "${range.lte}"}`
+      );
     }
 
     const data = await this.post<BookResponse>('/', {

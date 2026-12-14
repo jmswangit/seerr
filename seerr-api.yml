@@ -6326,6 +6326,16 @@ paths:
               - users_count
               - release_year_desc
               - release_year_asc
+              - release_date_desc
+              - release_date_asc
+        - in: query
+          name: releaseWindow
+          description: recent = released within the last 90 days; upcoming = releasing within the next 12 months.
+          schema:
+            type: string
+            enum:
+              - recent
+              - upcoming
         - in: query
           name: excludeAbs
           description: When 1/true, excludes books already in Audiobookshelf.

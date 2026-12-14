@@ -121,8 +121,11 @@ const BooksQuerySchema = z.object({
       'users_count',
       'release_year_desc',
       'release_year_asc',
+      'release_date_desc',
+      'release_date_asc',
     ])
     .optional(),
+  releaseWindow: z.enum(['recent', 'upcoming']).optional(),
   excludeAbs: z.enum(['1', 'true', '0', 'false']).optional(),
 });
 
@@ -175,6 +178,7 @@ discoverRoutes.get('/books', async (req, res, next) => {
       minRatingsCount: query.minRatingsCount,
       yearFrom: query.yearFrom,
       yearTo: query.yearTo,
+      releaseWindow: query.releaseWindow,
       sortBy: query.sortBy,
     };
     const excludeAbs = query.excludeAbs === '1' || query.excludeAbs === 'true';

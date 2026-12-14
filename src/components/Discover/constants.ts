@@ -122,6 +122,7 @@ export const QueryFilterOptions = z.object({
   minRatingsCount: z.string().optional(),
   yearFrom: z.string().optional(),
   yearTo: z.string().optional(),
+  releaseWindow: z.string().optional(),
   excludeAbs: z.string().optional(),
 });
 
@@ -259,6 +260,10 @@ export const prepareFilterValues = (
 
   if (values.yearTo) {
     filterValues.yearTo = values.yearTo;
+  }
+
+  if (values.releaseWindow) {
+    filterValues.releaseWindow = values.releaseWindow;
   }
 
   if (values.excludeAbs) {
