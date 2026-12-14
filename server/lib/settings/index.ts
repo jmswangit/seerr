@@ -437,6 +437,7 @@ export type JobId =
   | 'jellyfin-full-scan'
   | 'image-cache-cleanup'
   | 'availability-sync'
+  | 'book-release-scan'
   | 'process-blocklisted-tags';
 
 export interface AllSettings {
@@ -1007,6 +1008,9 @@ class Settings {
         },
         'process-blocklisted-tags': {
           schedule: '0 30 1 */7 * *',
+        },
+        'book-release-scan': {
+          schedule: '0 0 0 * * *',
         },
       },
       network: {

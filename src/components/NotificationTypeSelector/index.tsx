@@ -64,6 +64,11 @@ const messages = defineMessages('components.NotificationTypeSelector', {
   mediaautorequested: 'Request Automatically Submitted',
   mediaautorequestedDescription:
     'Get notified when new media requests are automatically submitted for items on Your Watchlist.',
+  bookreleased: 'Book Released',
+  bookreleasedDescription:
+    'Send notifications when a requested book is released but is not yet in Audiobookshelf.',
+  userbookreleasedDescription:
+    'Get notified when a book you requested is released but is not yet in Audiobookshelf.',
 });
 
 export const hasNotificationType = (
@@ -106,6 +111,7 @@ export enum Notification {
   ISSUE_RESOLVED = 1024,
   ISSUE_REOPENED = 2048,
   MEDIA_AUTO_REQUESTED = 4096,
+  BOOK_RELEASED = 8192,
 }
 
 export const ALL_NOTIFICATIONS = Object.values(Notification)
@@ -272,6 +278,17 @@ const NotificationTypeSelector = ({
             : messages.mediaavailableDescription
         ),
         value: Notification.MEDIA_AVAILABLE,
+        hasNotifyUser: true,
+      },
+      {
+        id: 'book-released',
+        name: intl.formatMessage(messages.bookreleased),
+        description: intl.formatMessage(
+          user
+            ? messages.userbookreleasedDescription
+            : messages.bookreleasedDescription
+        ),
+        value: Notification.BOOK_RELEASED,
         hasNotifyUser: true,
       },
       {

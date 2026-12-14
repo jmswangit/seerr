@@ -1,5 +1,6 @@
 import { MediaServerType } from '@server/constants/server';
 import blocklistedTagsProcessor from '@server/job/blocklistedTagsProcessor';
+import { runBookReleaseScan } from '@server/lib/bookReleaseScan';
 import availabilitySync from '@server/lib/availabilitySync';
 import downloadTracker from '@server/lib/downloadtracker';
 import ImageProxy from '@server/lib/imageproxy';
@@ -280,6 +281,28 @@ export const startJobs = (): void => {
 
       // Clean users avatar image cache
       ImageProxy.clearCache('avatar');
+    }),
+  });
+
+  // Notify about books whose release date arrived but which are not yet
+  // in Audiobookshelf. Default schedule is midnight server time
+  // (America/Chicago in the Docker image).
+  scheduledJobs.push({
+    id: 'book-release-scan',
+    name: 'Book Release Scan',
+    type: 'command',
+    interval: 'days',
+    cronSchedule: jobs['book-release-scan'].schedule,
+    job: schedule.scheduleJob(jobs['book-release-scan'].schedule, () => {
+      logger.info('Starting scheduled job: Book Release Scan', {
+        label: 'Jobs',
+      });
+      runBookReleaseScan().catch((e) => {
+        logger.error('Book release scan failed', {
+          label: 'Book Release Scan',
+          errorMessage: e.message,
+        });
+      });
     }),
   });
 

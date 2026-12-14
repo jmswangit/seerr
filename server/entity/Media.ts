@@ -189,6 +189,13 @@ class Media {
   })
   public mediaAddedAt: Date;
 
+  /**
+   * When a book-release notification was last sent for this media (books only).
+   * Null until the nightly release scan has notified about its release date.
+   */
+  @DbAwareColumn({ type: 'datetime', nullable: true })
+  public releaseNotifiedAt?: Date | null;
+
   @Column({ nullable: true, type: 'int' })
   public serviceId?: number | null;
 

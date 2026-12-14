@@ -27,6 +27,7 @@ const KeyMap: Record<string, string | KeyMapFunction> = {
   notifyuser_settings_telegramChatId: 'notifyUser.settings.telegramChatId',
   media_imdbid: 'media.imdbId',
   media_tmdbid: 'media.tmdbId',
+  media_hardcoverid: 'media.tmdbId',
   media_tvdbid: 'media.tvdbId',
   media_type: 'media.mediaType',
   media_jellyfinMediaId: (payload) =>

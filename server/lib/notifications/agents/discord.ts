@@ -134,6 +134,10 @@ class DiscordAgent
           color = EmbedColors.RED;
           status = intl.formatMessage(globalMessages.failed);
           break;
+        case Notification.BOOK_RELEASED:
+          color = EmbedColors.GREEN;
+          status = intl.formatMessage(globalMessages.releasedtoday);
+          break;
       }
 
       if (status) {
