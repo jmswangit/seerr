@@ -280,14 +280,11 @@ class Hardcover extends ExternalAPI {
       typeof f.yearTo === 'number' && Number.isFinite(f.yearTo)
         ? Math.floor(f.yearTo)
         : undefined;
-    let sortBy = f.sortBy && f.sortBy !== 'trending' ? f.sortBy : 'users_count';
-    if (!f.sortBy || f.sortBy === 'trending') {
-      if (f.releaseWindow === 'upcoming') {
-        sortBy = 'release_date_asc';
-      } else if (f.releaseWindow === 'recent') {
-        sortBy = 'release_date_desc';
-      }
-    }
+    // Release windows default to popularity (users_count): sorting upcoming
+    // by date asc (or recent by date desc) surfaces only tomorrow's/today's
+    // smallest releases and buries every notable book in the window.
+    const sortBy =
+      f.sortBy && f.sortBy !== 'trending' ? f.sortBy : 'users_count';
     const orderBy = BOOK_SORT_ORDER[sortBy];
 
     const whereParts = [
