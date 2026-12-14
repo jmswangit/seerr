@@ -298,6 +298,7 @@ interface FableBook {
   url?: string;
   review_average?: number | string | null;
   review_count?: number | null;
+  authors?: { name?: string }[];
 }
 
 async function lookupFable(input: BookRatingsInput): Promise<BookRating | null> {
@@ -317,11 +318,32 @@ async function lookupFable(input: BookRatingsInput): Promise<BookRating | null> 
     }
     const norm = (s?: string) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
     const wanted = norm(input.title);
+    const wantedAuthor = norm(input.authors[0]);
     const titled = books.filter((b) => {
       const t = norm(b.title);
       return t && wanted && (t === wanted || t.startsWith(wanted) || wanted.startsWith(t));
     });
-    const pool = titled.length ? titled : books;
+    // Prefer author-matching candidates: title-prefix matches alone can pick
+    // a different book (e.g. "The Justice" for "The Justice of One"). With an
+    // author to match against, only author matches or exact titles qualify.
+    const authorMatched = titled.filter((b) => {
+      const author = norm(b.authors?.[0]?.name);
+      return (
+        author &&
+        wantedAuthor &&
+        (author.includes(wantedAuthor) || wantedAuthor.includes(author))
+      );
+    });
+    const exactTitled = titled.filter((b) => norm(b.title) === wanted);
+    const pool = authorMatched.length
+      ? authorMatched
+      : exactTitled.length
+        ? exactTitled
+        : wantedAuthor
+          ? []
+          : titled.length
+            ? titled
+            : books;
     const book = [...pool].sort((a, b) => (b.review_count || 0) - (a.review_count || 0))[0];
     if (!book?.id) {
       return null;
