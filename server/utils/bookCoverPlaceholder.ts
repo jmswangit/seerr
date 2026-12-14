@@ -121,14 +121,29 @@ export const seriesSubtitle = (
   return `${seriesName} · Book ${pos}`;
 };
 
-const fitLine = (text: string, fontSize: number, letterSpacing: number): string => {
-  const upper = text.toUpperCase().trim();
-  const charWidth = fontSize * 0.62 + letterSpacing;
-  const maxChars = Math.floor(CONTENT_WIDTH / charWidth);
-  if (upper.length <= maxChars) {
-    return upper;
+const SUBTITLE_FONT_SIZE = 19;
+const SUBTITLE_LETTER_SPACING = 2;
+const SUBTITLE_MAX_LINES = 2;
+
+/** Word-wrap the series subtitle onto at most two lines, ellipsizing overflow. */
+const wrapSeriesSubtitle = (series: string): string[] => {
+  const upper = series.toUpperCase().trim();
+  if (!upper) {
+    return [];
   }
-  return `${upper.slice(0, maxChars - 1).trimEnd()}…`;
+  const charWidth = SUBTITLE_FONT_SIZE * 0.62 + SUBTITLE_LETTER_SPACING;
+  const maxChars = Math.max(4, Math.floor(CONTENT_WIDTH / charWidth));
+  const wrapped = wrapTitle(upper, maxChars);
+  if (wrapped.length <= SUBTITLE_MAX_LINES) {
+    return wrapped;
+  }
+  const kept = wrapped.slice(0, SUBTITLE_MAX_LINES);
+  const last = kept[kept.length - 1];
+  kept[kept.length - 1] =
+    last.length >= maxChars
+      ? `${last.slice(0, maxChars - 1).trimEnd()}…`
+      : `${last}…`;
+  return kept;
 };
 
 export const buildPlaceholderCoverSvg = ({
@@ -161,11 +176,16 @@ export const buildPlaceholderCoverSvg = ({
     ? `<text x="${CANVAS_WIDTH / 2}" y="520" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="${AUTHOR_FONT_SIZE}" letter-spacing="${AUTHOR_LETTER_SPACING}" fill="${palette.fg}">${escapeXml(fittedAuthor)}</text>`
     : '';
 
-  const fittedSeries = series ? fitLine(series, 19, 2) : '';
+  const subtitleLines = series
+    ? wrapSeriesSubtitle(series)
+    : [];
   const subtitleY = titleY + (lines.length - 1) * lineHeight + fontSize * 0.9 + 16;
-  const subtitleElement = fittedSeries
-    ? `<text x="${CANVAS_WIDTH / 2}" y="${subtitleY}" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="19" letter-spacing="2" fill="${palette.accent}">${escapeXml(fittedSeries)}</text>`
-    : '';
+  const subtitleElement = subtitleLines
+    .map(
+      (line, i) =>
+        `<text x="${CANVAS_WIDTH / 2}" y="${subtitleY + i * 26}" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="19" letter-spacing="2" fill="${palette.accent}">${escapeXml(line)}</text>`
+    )
+    .join('');
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600" viewBox="0 0 400 600"><rect width="400" height="600" fill="${palette.bg}"/><rect x="18" y="18" width="364" height="564" fill="none" stroke="${palette.accent}" stroke-width="2" opacity="0.7"/><rect x="200" y="96" width="64" height="3" fill="${palette.accent}"/>${titleElements}${subtitleElement}<rect x="168" y="548" width="64" height="3" fill="${palette.accent}"/>${authorElement}</svg>`;
 };
