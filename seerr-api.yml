@@ -6166,6 +6166,12 @@ paths:
           schema:
             type: string
             example: 'Book'
+        - in: query
+          name: excludeAbs
+          description: Hardcover searches only. When 1/true, excludes books already in Audiobookshelf.
+          schema:
+            type: string
+            example: '1'
       responses:
         '200':
           description: Results
@@ -6284,6 +6290,48 @@ paths:
             type: number
             example: 1
             default: 1
+        - in: query
+          name: genre
+          schema:
+            type: string
+            example: romance
+        - in: query
+          name: minRating
+          schema:
+            type: number
+            example: 4.3
+        - in: query
+          name: minRatingsCount
+          schema:
+            type: number
+            example: 1000
+        - in: query
+          name: yearFrom
+          schema:
+            type: number
+            example: 2020
+        - in: query
+          name: yearTo
+          schema:
+            type: number
+            example: 2026
+        - in: query
+          name: sortBy
+          schema:
+            type: string
+            enum:
+              - trending
+              - rating
+              - ratings_count
+              - users_count
+              - release_year_desc
+              - release_year_asc
+        - in: query
+          name: excludeAbs
+          description: When 1/true, excludes books already in Audiobookshelf.
+          schema:
+            type: string
+            example: '1'
       responses:
         '200':
           description: Results
@@ -6305,6 +6353,29 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/BookResult'
+
+  /discover/books/genres:
+    get:
+      summary: Hardcover book genres
+      description: Returns Hardcover Genre-category tags with usage counts.
+      tags:
+        - search
+      responses:
+        '200':
+          description: Results
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    slug:
+                      type: string
+                    tag:
+                      type: string
+                    count:
+                      type: number
 
   /discover/movies:
     get:
