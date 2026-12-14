@@ -179,7 +179,13 @@ export const buildPlaceholderCoverSvg = ({
   const subtitleLines = series
     ? wrapSeriesSubtitle(series)
     : [];
-  const subtitleY = titleY + (lines.length - 1) * lineHeight + fontSize * 0.9 + 16;
+  const subtitleGap = fontSize * 0.9 + 16;
+  // Keep the subtitle block clear of the fixed author line at y=520.
+  const subtitleMaxY = 492 - Math.max(0, subtitleLines.length - 1) * 26;
+  const subtitleY = Math.min(
+    titleY + (lines.length - 1) * lineHeight + subtitleGap,
+    subtitleMaxY
+  );
   const subtitleElement = subtitleLines
     .map(
       (line, i) =>
