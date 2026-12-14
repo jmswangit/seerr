@@ -538,13 +538,23 @@ const BookDetails = ({ book }: BookDetailsProps) => {
                       target="_blank"
                       rel="noreferrer"
                     >
-                      <HardcoverLogo className="w-6" />
-                      <span>{data.rating.toFixed(1)}</span>
-                    </a>
+                    <HardcoverLogo className="w-6" />
+                    <span>{data.rating.toFixed(1)}</span>
+                    {data.ratingsCount ? (
+                      <span className="opacity-70">
+                        ({formatRatingCount(data.ratingsCount)})
+                      </span>
+                    ) : null}
+                  </a>
                   ) : (
                     <span className="media-rating">
                       <HardcoverLogo className="w-6" />
                       <span>{data.rating.toFixed(1)}</span>
+                      {data.ratingsCount ? (
+                        <span className="opacity-70">
+                          ({formatRatingCount(data.ratingsCount)})
+                        </span>
+                      ) : null}
                     </span>
                   ))}
                 {ratingsData?.ratings?.map((rating) => (
