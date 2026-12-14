@@ -1,11 +1,15 @@
 import Button from '@app/components/Common/Button';
 import Tooltip from '@app/components/Common/Tooltip';
-import { sliderTitles } from '@app/components/Discover/constants';
+import {
+  buildBookFilterParams,
+  sliderTitles,
+} from '@app/components/Discover/constants';
 import MediaSlider from '@app/components/MediaSlider';
 import { WatchProviderSelector } from '@app/components/Selector';
 import { encodeURIExtraParams } from '@app/hooks/useDiscover';
 import useToasts from '@app/hooks/useToasts';
 import defineMessages from '@app/utils/defineMessages';
+import type { HardcoverGenre } from '@server/api/hardcover/interfaces';
 import type {
   TmdbCompanySearchResponse,
   TmdbGenre,
@@ -17,9 +21,10 @@ import type { GenreSliderItem } from '@server/interfaces/api/discoverInterfaces'
 import type { Keyword, ProductionCompany } from '@server/models/common';
 import axios from 'axios';
 import { Field, Form, Formik } from 'formik';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useIntl } from 'react-intl';
 import AsyncSelect from 'react-select/async';
+import useSWR from 'swr';
 import * as Yup from 'yup';
 
 const messages = defineMessages('components.Discover.CreateSlider', {
@@ -44,6 +49,20 @@ const messages = defineMessages('components.Discover.CreateSlider', {
   searchStudios: 'Search studios…',
   starttyping: 'Starting typing to search.',
   nooptions: 'No results.',
+  genre: 'Genre',
+  anygenre: 'Any genre',
+  sortby: 'Sort by',
+  sorttrending: 'Trending',
+  sortrating: 'Top rated',
+  sortratingscount: 'Most ratings',
+  sortuserscount: 'Most users',
+  sortnewest: 'Newest',
+  sortoldest: 'Oldest',
+  minrating: 'Min rating',
+  minratingscount: 'Min ratings',
+  yearfrom: 'Year from',
+  yearto: 'Year to',
+  excludeabs: 'Not in Audiobookshelf',
 });
 
 type CreateSliderProps = {
@@ -58,6 +77,218 @@ type CreateOption = {
   params?: string;
   titlePlaceholderText: string;
   dataPlaceholderText?: string;
+};
+
+type BookFilterValues = {
+  genre: string;
+  sortBy: string;
+  minRating: string;
+  minRatingsCount: string;
+  yearFrom: string;
+  yearTo: string;
+  excludeAbs: boolean;
+};
+
+const DEFAULT_BOOK_FILTERS: BookFilterValues = {
+  genre: '',
+  sortBy: 'trending',
+  minRating: '',
+  minRatingsCount: '',
+  yearFrom: '',
+  yearTo: '',
+  excludeAbs: false,
+};
+
+const parseBookFilters = (data?: string): BookFilterValues => {
+  if (!data) {
+    return DEFAULT_BOOK_FILTERS;
+  }
+  try {
+    const parsed = JSON.parse(data) as Record<string, unknown>;
+    const str = (key: string) =>
+      typeof parsed[key] === 'string' ? (parsed[key] as string) : '';
+    return {
+      genre: str('genre'),
+      sortBy: str('sortBy') || 'trending',
+      minRating: str('minRating'),
+      minRatingsCount: str('minRatingsCount'),
+      yearFrom: str('yearFrom'),
+      yearTo: str('yearTo'),
+      excludeAbs: parsed.excludeAbs === true || parsed.excludeAbs === 'true' || parsed.excludeAbs === '1',
+    };
+  } catch {
+    return DEFAULT_BOOK_FILTERS;
+  }
+};
+
+const serializeBookFilters = (values: BookFilterValues): string => {
+  const out: Record<string, string | boolean> = {};
+  if (values.genre) out.genre = values.genre;
+  if (values.sortBy && values.sortBy !== 'trending') out.sortBy = values.sortBy;
+  if (values.minRating) out.minRating = values.minRating;
+  if (values.minRatingsCount) out.minRatingsCount = values.minRatingsCount;
+  if (values.yearFrom) out.yearFrom = values.yearFrom;
+  if (values.yearTo) out.yearTo = values.yearTo;
+  if (values.excludeAbs) out.excludeAbs = true;
+  return JSON.stringify(out);
+};
+
+const BOOK_SORT_OPTIONS = [
+  { value: 'trending', labelKey: 'sorttrending' },
+  { value: 'rating', labelKey: 'sortrating' },
+  { value: 'ratings_count', labelKey: 'sortratingscount' },
+  { value: 'users_count', labelKey: 'sortuserscount' },
+  { value: 'release_year_desc', labelKey: 'sortnewest' },
+  { value: 'release_year_asc', labelKey: 'sortoldest' },
+] as const;
+
+const bookFilterInputClassName =
+  'w-full rounded-md border border-gray-700 bg-gray-800 px-3 py-2 text-sm text-gray-100';
+
+const HardcoverBookFilterFields = ({
+  initial,
+  onChange,
+}: {
+  initial: BookFilterValues;
+  onChange: (values: BookFilterValues) => void;
+}) => {
+  const intl = useIntl();
+  const { data: genres } = useSWR<HardcoverGenre[]>(
+    '/api/v1/discover/books/genres'
+  );
+  const [values, setValues] = useState<BookFilterValues>(initial);
+  const syncedRef = useRef(false);
+
+  // Sync the initial filter set into the form once on mount so the preview
+  // and submit have a data value even before the user changes a control.
+  useEffect(() => {
+    if (!syncedRef.current) {
+      syncedRef.current = true;
+      onChange(values);
+    }
+  }, [onChange, values]);
+
+  const update = (patch: Partial<BookFilterValues>) => {
+    const next = { ...values, ...patch };
+    setValues(next);
+    onChange(next);
+  };
+
+  return (
+    <div className="flex flex-col space-y-3">
+      <div className="flex flex-col">
+        <label htmlFor="hardcover-genre" className="mb-1 text-sm text-gray-300">
+          {intl.formatMessage(messages.genre)}
+        </label>
+        <select
+          id="hardcover-genre"
+          className={bookFilterInputClassName}
+          value={values.genre}
+          onChange={(e) => update({ genre: e.target.value })}
+        >
+          <option value="">{intl.formatMessage(messages.anygenre)}</option>
+          {(genres ?? []).map((g) => (
+            <option key={g.slug} value={g.slug}>
+              {g.tag}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="flex flex-col">
+        <label htmlFor="hardcover-sort" className="mb-1 text-sm text-gray-300">
+          {intl.formatMessage(messages.sortby)}
+        </label>
+        <select
+          id="hardcover-sort"
+          className={bookFilterInputClassName}
+          value={values.sortBy}
+          onChange={(e) => update({ sortBy: e.target.value })}
+        >
+          {BOOK_SORT_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {intl.formatMessage(
+                messages[option.labelKey as keyof typeof messages]
+              )}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="flex flex-col">
+          <label htmlFor="hardcover-min-rating" className="mb-1 text-sm text-gray-300">
+            {intl.formatMessage(messages.minrating)}
+          </label>
+          <input
+            id="hardcover-min-rating"
+            type="number"
+            min="0"
+            max="5"
+            step="0.1"
+            className={bookFilterInputClassName}
+            value={values.minRating}
+            onChange={(e) => update({ minRating: e.target.value })}
+            placeholder="4.0"
+          />
+        </div>
+        <div className="flex flex-col">
+          <label
+            htmlFor="hardcover-min-ratings-count"
+            className="mb-1 text-sm text-gray-300"
+          >
+            {intl.formatMessage(messages.minratingscount)}
+          </label>
+          <input
+            id="hardcover-min-ratings-count"
+            type="number"
+            min="0"
+            step="100"
+            className={bookFilterInputClassName}
+            value={values.minRatingsCount}
+            onChange={(e) => update({ minRatingsCount: e.target.value })}
+            placeholder="1000"
+          />
+        </div>
+        <div className="flex flex-col">
+          <label htmlFor="hardcover-year-from" className="mb-1 text-sm text-gray-300">
+            {intl.formatMessage(messages.yearfrom)}
+          </label>
+          <input
+            id="hardcover-year-from"
+            type="number"
+            min="1900"
+            max="2100"
+            className={bookFilterInputClassName}
+            value={values.yearFrom}
+            onChange={(e) => update({ yearFrom: e.target.value })}
+            placeholder="2020"
+          />
+        </div>
+        <div className="flex flex-col">
+          <label htmlFor="hardcover-year-to" className="mb-1 text-sm text-gray-300">
+            {intl.formatMessage(messages.yearto)}
+          </label>
+          <input
+            id="hardcover-year-to"
+            type="number"
+            min="1900"
+            max="2100"
+            className={bookFilterInputClassName}
+            value={values.yearTo}
+            onChange={(e) => update({ yearTo: e.target.value })}
+            placeholder="2026"
+          />
+        </div>
+      </div>
+      <label className="flex items-center gap-2 text-sm text-gray-200">
+        <input
+          type="checkbox"
+          checked={values.excludeAbs}
+          onChange={(e) => update({ excludeAbs: e.target.checked })}
+        />
+        {intl.formatMessage(messages.excludeabs)}
+      </label>
+    </div>
+  );
 };
 
 const CreateSlider = ({ onCreate, slider }: CreateSliderProps) => {
@@ -295,6 +526,12 @@ const CreateSlider = ({ onCreate, slider }: CreateSliderProps) => {
       params: 'watchRegion=$regionValue&watchProviders=$providersValue',
       titlePlaceholderText: intl.formatMessage(messages.slidernameplaceholder),
     },
+    {
+      type: DiscoverSliderType.HARDCOVER_BOOKS,
+      title: intl.formatMessage(sliderTitles.hardcoverbooks),
+      dataUrl: '/api/v1/discover/books',
+      titlePlaceholderText: intl.formatMessage(messages.slidernameplaceholder),
+    },
   ];
 
   return (
@@ -470,6 +707,16 @@ const CreateSlider = ({ onCreate, slider }: CreateSliderProps) => {
               />
             );
             break;
+          case DiscoverSliderType.HARDCOVER_BOOKS:
+            dataInput = (
+              <HardcoverBookFilterFields
+                initial={parseBookFilters(slider?.data)}
+                onChange={(next) =>
+                  setFieldValue('data', serializeBookFilters(next))
+                }
+              />
+            );
+            break;
           default:
             dataInput = (
               <Field
@@ -542,10 +789,12 @@ const CreateSlider = ({ onCreate, slider }: CreateSliderProps) => {
                     encodeURIExtraParams(values.data)
                   )}
                   extraParams={
-                    activeOption.type ===
-                      DiscoverSliderType.TMDB_MOVIE_STREAMING_SERVICES ||
-                    activeOption.type ===
-                      DiscoverSliderType.TMDB_TV_STREAMING_SERVICES
+                    activeOption.type === DiscoverSliderType.HARDCOVER_BOOKS
+                      ? buildBookFilterParams(values.data)
+                      : activeOption.type ===
+                          DiscoverSliderType.TMDB_MOVIE_STREAMING_SERVICES ||
+                        activeOption.type ===
+                          DiscoverSliderType.TMDB_TV_STREAMING_SERVICES
                       ? activeOption.params
                           ?.replace(
                             '$regionValue',

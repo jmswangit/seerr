@@ -5,7 +5,9 @@ import TheMovieDb, {
   TvSortOptionsIterable,
 } from '@server/api/themoviedb';
 import type { TmdbKeyword } from '@server/api/themoviedb/interfaces';
-import { MediaType } from '@server/constants/media';
+import type { BookDiscoverFilters } from '@server/api/hardcover';
+import type { HardcoverBookResult } from '@server/api/hardcover/interfaces';
+import { MediaStatus, MediaType } from '@server/constants/media';
 import { getRepository } from '@server/datasource';
 import Media from '@server/entity/Media';
 import { User } from '@server/entity/User';
@@ -104,6 +106,56 @@ const TvApiQuerySchema = QueryFilterOptions.omit({
   sortBy: z.enum(TvSortOptionsIterable).optional().catch(undefined),
 });
 
+const BooksQuerySchema = z.object({
+  page: z.coerce.string().optional(),
+  genre: z.string().optional(),
+  minRating: z.coerce.number().optional(),
+  minRatingsCount: z.coerce.number().optional(),
+  yearFrom: z.coerce.number().optional(),
+  yearTo: z.coerce.number().optional(),
+  sortBy: z
+    .enum([
+      'trending',
+      'rating',
+      'ratings_count',
+      'users_count',
+      'release_year_desc',
+      'release_year_asc',
+    ])
+    .optional(),
+  excludeAbs: z.enum(['1', 'true', '0', 'false']).optional(),
+});
+
+const BOOKS_PAGE_SIZE = 50;
+const ABS_EXCLUSION_MAX_SCAN_PAGES = 20;
+
+const isInAudiobookshelf = (media?: Media): boolean =>
+  media?.status === MediaStatus.AVAILABLE ||
+  media?.status === MediaStatus.PARTIALLY_AVAILABLE;
+
+discoverRoutes.get('/books/genres', async (req, res, next) => {
+  if (!getSettings().main.hardcoverapikey) {
+    return next({
+      status: 503,
+      message: 'Hardcover API key is not configured.',
+    });
+  }
+
+  try {
+    const genres = await new Hardcover().getBookGenres();
+    return res.status(200).json(genres);
+  } catch (e) {
+    logger.debug('Something went wrong retrieving book genres', {
+      label: 'API',
+      errorMessage: e.message,
+    });
+    return next({
+      status: 500,
+      message: 'Unable to retrieve book genres.',
+    });
+  }
+});
+
 discoverRoutes.get('/books', async (req, res, next) => {
   if (!getSettings().main.hardcoverapikey) {
     return next({
@@ -115,34 +167,86 @@ discoverRoutes.get('/books', async (req, res, next) => {
   const hardcover = new Hardcover();
 
   try {
-    const query = QueryFilterOptions.parse(req.query);
-    const data = await hardcover.getDiscoverBooks({
-      page: Number(query.page),
-    });
+    const query = BooksQuerySchema.parse(req.query);
+    const page = Math.max(1, Number(query.page) || 1);
+    const filters: BookDiscoverFilters = {
+      genre: query.genre,
+      minRating: query.minRating,
+      minRatingsCount: query.minRatingsCount,
+      yearFrom: query.yearFrom,
+      yearTo: query.yearTo,
+      sortBy: query.sortBy,
+    };
+    const excludeAbs = query.excludeAbs === '1' || query.excludeAbs === 'true';
 
-    const media = await Media.getRelatedMedia(
-      req.user,
-      data.data.books.map((result) => ({
-        tmdbId: result.id,
-        mediaType: MediaType.BOOK,
-      })),
-      { includeActiveRequest: true }
-    );
+    const fetchPage = async (
+      pageToFetch: number
+    ): Promise<{ books: HardcoverBookResult[]; media: Media[] }> => {
+      const data = await hardcover.getDiscoverBooks({
+        page: pageToFetch,
+        filters,
+      });
+      const media = await Media.getRelatedMedia(
+        req.user,
+        data.data.books.map((result) => ({
+          tmdbId: result.id,
+          mediaType: MediaType.BOOK,
+        })),
+        { includeActiveRequest: true }
+      );
+      return { books: data.data.books, media };
+    };
+
+    const relatedMediaFor = (media: Media[], bookId: number) =>
+      media.find(
+        (entry) =>
+          entry.tmdbId === bookId && entry.mediaType === MediaType.BOOK
+      );
+
+    if (!excludeAbs) {
+      const { books, media } = await fetchPage(page);
+
+      return res.status(200).json({
+        page,
+        totalPages: 200,
+        totalResults: 10000,
+        keywords: undefined,
+        results: books.map((result) =>
+          mapBookResult(result, relatedMediaFor(media, result.id))
+        ),
+      });
+    }
+
+    // Exclude books already in Audiobookshelf: scan Hardcover pages from the
+    // start and keep only not-in-ABS books until the requested page is filled.
+    const collected: { book: HardcoverBookResult; media?: Media }[] = [];
+    let scanPage = 1;
+
+    while (
+      collected.length < page * BOOKS_PAGE_SIZE &&
+      scanPage <= ABS_EXCLUSION_MAX_SCAN_PAGES
+    ) {
+      const { books, media } = await fetchPage(scanPage);
+      if (!books.length) {
+        break;
+      }
+      for (const book of books) {
+        const bookMedia = relatedMediaFor(media, book.id);
+        if (!isInAudiobookshelf(bookMedia)) {
+          collected.push({ book, media: bookMedia });
+        }
+      }
+      scanPage++;
+    }
+
+    const slice = collected.slice((page - 1) * BOOKS_PAGE_SIZE, page * BOOKS_PAGE_SIZE);
 
     return res.status(200).json({
-      page: data.page,
-      totalPages: data.total_pages,
-      totalResults: data.total_results,
+      page,
+      totalPages: Math.max(page, Math.ceil(collected.length / BOOKS_PAGE_SIZE)),
+      totalResults: collected.length,
       keywords: undefined,
-      results: data.data.books.map((result) =>
-        mapBookResult(
-          result,
-          media.find(
-            (req) =>
-              req.tmdbId === result.id && req.mediaType === MediaType.BOOK
-          )
-        )
-      ),
+      results: slice.map(({ book, media }) => mapBookResult(book, media)),
     });
   } catch (e) {
     logger.debug('Something went wrong retrieving popular books', {

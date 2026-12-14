@@ -73,6 +73,10 @@ export const BOOK_RESULT = `
   description
   release_date
   cached_tags
+  rating
+  ratings_count
+  users_count
+  release_year
   image {
     url
     height

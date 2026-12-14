@@ -12,7 +12,10 @@ import RecentRequestsSlider from '@app/components/Discover/RecentRequestsSlider'
 import RecentlyAddedSlider from '@app/components/Discover/RecentlyAddedSlider';
 import StudioSlider from '@app/components/Discover/StudioSlider';
 import TvGenreSlider from '@app/components/Discover/TvGenreSlider';
-import { sliderTitles } from '@app/components/Discover/constants';
+import {
+  buildBookFilterParams,
+  sliderTitles,
+} from '@app/components/Discover/constants';
 import MediaSlider from '@app/components/MediaSlider';
 import { encodeURIExtraParams } from '@app/hooks/useDiscover';
 import useToasts from '@app/hooks/useToasts';
@@ -408,6 +411,19 @@ const Discover = () => {
               />
             );
             break;
+          case DiscoverSliderType.HARDCOVER_BOOKS: {
+            const bookParams = buildBookFilterParams(slider.data);
+            sliderComponent = (
+              <MediaSlider
+                sliderKey={`hardcover-books-${slider.id}`}
+                title={slider.title ?? ''}
+                url="/api/v1/discover/books"
+                extraParams={bookParams}
+                linkUrl={`/discover/books${bookParams ? `?${bookParams}` : ''}`}
+              />
+            );
+            break;
+          }
         }
 
         if (isEditing) {

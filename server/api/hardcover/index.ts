@@ -19,6 +19,7 @@ import type {
   HardcoverAuthorResult,
   HardcoverBookDetails,
   HardcoverBookResult,
+  HardcoverGenre,
   HardcoverSearchHit,
   HardcoverSearchMultiResponse,
   HardcoverSearchResponse,
@@ -27,14 +28,51 @@ import type {
   Tags,
 } from './interfaces';
 
+export type BookSortBy =
+  | 'trending'
+  | 'rating'
+  | 'ratings_count'
+  | 'users_count'
+  | 'release_year_desc'
+  | 'release_year_asc';
+
+export interface BookDiscoverFilters {
+  genre?: string;
+  minRating?: number;
+  minRatingsCount?: number;
+  yearFrom?: number;
+  yearTo?: number;
+  sortBy?: BookSortBy;
+}
+
 interface DiscoverBookOptions {
   page?: number;
+  filters?: BookDiscoverFilters;
 }
 
 interface SearchOptions {
   query?: string;
   page?: number;
 }
+
+const BOOK_SORT_ORDER: Record<Exclude<BookSortBy, 'trending'>, string> = {
+  rating: '{rating: desc}',
+  ratings_count: '{ratings_count: desc}',
+  users_count: '{users_count: desc}',
+  release_year_desc: '{release_year: desc}',
+  release_year_asc: '{release_year: asc}',
+};
+
+const hasBookFilters = (filters?: BookDiscoverFilters): boolean =>
+  !!filters &&
+  !!(
+    filters.genre ||
+    filters.minRating ||
+    filters.minRatingsCount ||
+    filters.yearFrom ||
+    filters.yearTo ||
+    (filters.sortBy && filters.sortBy !== 'trending')
+  );
 
 export const getHeader = (tags: Tags): string | null => {
   if (!tags.Genre?.length) {
@@ -188,10 +226,119 @@ class Hardcover extends ExternalAPI {
     }
   };
 
+  public getFilteredBooks = async ({
+    page = 1,
+    filters,
+  }: DiscoverBookOptions = {}): Promise<BookResponse> => {
+    const f = filters ?? {};
+    const limit = 50;
+    const offset = Math.floor((page - 1) * limit);
+
+    // Values are interpolated into the GraphQL document, so every filter is
+    // validated/normalized here first: genre slugs are restricted to a safe
+    // charset and numeric filters must be finite numbers.
+    const genre = f.genre && /^[a-z0-9][a-z0-9-]*$/.test(f.genre) ? f.genre : undefined;
+    const minRating =
+      typeof f.minRating === 'number' && Number.isFinite(f.minRating)
+        ? Math.min(5, Math.max(0, f.minRating))
+        : undefined;
+    const minRatingsCount =
+      typeof f.minRatingsCount === 'number' && Number.isFinite(f.minRatingsCount)
+        ? Math.max(0, Math.floor(f.minRatingsCount))
+        : undefined;
+    const yearFrom =
+      typeof f.yearFrom === 'number' && Number.isFinite(f.yearFrom)
+        ? Math.floor(f.yearFrom)
+        : undefined;
+    const yearTo =
+      typeof f.yearTo === 'number' && Number.isFinite(f.yearTo)
+        ? Math.floor(f.yearTo)
+        : undefined;
+    const sortBy =
+      f.sortBy && f.sortBy !== 'trending' ? f.sortBy : 'users_count';
+    const orderBy = BOOK_SORT_ORDER[sortBy];
+
+    const whereParts = [
+      'book_status_id: {_eq: 1}',
+      'compilation: {_eq: false}',
+      'default_physical_edition: {language_id: {_eq: 1}}',
+    ];
+    if (genre) {
+      whereParts.push(
+        `taggings: {tag: {slug: {_eq: "${genre}"}, tag_category: {slug: {_eq: "genre"}}}}`
+      );
+    }
+    if (minRating !== undefined) {
+      whereParts.push(`rating: {_gte: ${minRating}}`);
+    }
+    if (minRatingsCount !== undefined) {
+      whereParts.push(`ratings_count: {_gte: ${minRatingsCount}}`);
+    }
+    if (yearFrom !== undefined || yearTo !== undefined) {
+      const yearParts: string[] = [];
+      if (yearFrom !== undefined) {
+        yearParts.push(`_gte: ${yearFrom}`);
+      }
+      if (yearTo !== undefined) {
+        yearParts.push(`_lte: ${yearTo}`);
+      }
+      whereParts.push(`release_year: {${yearParts.join(', ')}}`);
+    }
+
+    const data = await this.post<BookResponse>('/', {
+      query: `
+        query Books_filtered($limit: Int!, $offset: Int!) {
+          books(
+            where: { ${whereParts.join(', ')} }
+            order_by: ${orderBy}
+            limit: $limit
+            offset: $offset
+          ) {
+            ${BOOK_RESULT}
+          }
+        }
+      `,
+      variables: { limit, offset },
+    });
+
+    return {
+      data: { books: data.data.books },
+      page,
+      total_results: 10000,
+      total_pages: 200,
+    };
+  };
+
+  public getBookGenres = async (): Promise<HardcoverGenre[]> => {
+    const data = await this.post<{ data: { tags: HardcoverGenre[] } }>('/', {
+      query: `
+        query BookGenres {
+          tags(
+            where: {tag_category: {slug: {_eq: "genre"}}}
+            order_by: {count: desc}
+            limit: 100
+          ) {
+            slug
+            tag
+            count
+          }
+        }
+      `,
+      variables: {},
+    });
+
+    return data.data.tags ?? [];
+  };
+
   public getDiscoverBooks = async ({
     page = 1,
+    filters,
   }: DiscoverBookOptions = {}): Promise<BookResponse> => {
     try {
+      if (hasBookFilters(filters)) {
+        return await this.getFilteredBooks({ page, filters });
+      }
+
       const offset = Math.floor((page - 1) * 50);
 
       const ids = await this.getTrendingBooks(offset);

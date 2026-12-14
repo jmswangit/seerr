@@ -55,7 +55,17 @@ export interface HardcoverBookResult {
   release_date: string;
   cached_tags?: Tags;
   image?: Image;
+  rating?: number;
+  ratings_count?: number;
+  users_count?: number;
+  release_year?: number;
   media_type: 'book';
+}
+
+export interface HardcoverGenre {
+  slug: string;
+  tag: string;
+  count: number;
 }
 
 export interface HardcoverAuthorResult {

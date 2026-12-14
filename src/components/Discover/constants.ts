@@ -87,6 +87,7 @@ export const sliderTitles = defineMessages('components.Discover', {
   tmdbnetwork: 'TMDB Network',
   tmdbstudio: 'TMDB Studio',
   tmdbsearch: 'TMDB Search',
+  hardcoverbooks: 'Hardcover Books',
   tmdbmoviestreamingservices: 'TMDB Movie Streaming Services',
   tmdbtvstreamingservices: 'TMDB TV Streaming Services',
 });
@@ -116,9 +117,34 @@ export const QueryFilterOptions = z.object({
   certificationLte: z.string().optional(),
   certificationCountry: z.string().optional(),
   certificationMode: z.enum(['exact', 'range']).optional(),
+  // Hardcover book filters
+  minRating: z.string().optional(),
+  minRatingsCount: z.string().optional(),
+  yearFrom: z.string().optional(),
+  yearTo: z.string().optional(),
+  excludeAbs: z.string().optional(),
 });
 
 export type FilterOptions = z.infer<typeof QueryFilterOptions>;
+
+/** Build a query string from a Hardcover books slider's JSON filter data. */
+export const buildBookFilterParams = (data?: string): string => {
+  if (!data) {
+    return '';
+  }
+  try {
+    const parsed = JSON.parse(data) as Record<string, unknown>;
+    const params = new URLSearchParams();
+    for (const [key, value] of Object.entries(parsed)) {
+      if (value !== undefined && value !== null && value !== '' && value !== false) {
+        params.set(key, String(value));
+      }
+    }
+    return params.toString();
+  } catch {
+    return '';
+  }
+};
 
 export const prepareFilterValues = (
   inputValues: ParsedUrlQuery
@@ -217,6 +243,26 @@ export const prepareFilterValues = (
 
   if (values.certificationCountry) {
     filterValues.certificationCountry = values.certificationCountry;
+  }
+
+  if (values.minRating) {
+    filterValues.minRating = values.minRating;
+  }
+
+  if (values.minRatingsCount) {
+    filterValues.minRatingsCount = values.minRatingsCount;
+  }
+
+  if (values.yearFrom) {
+    filterValues.yearFrom = values.yearFrom;
+  }
+
+  if (values.yearTo) {
+    filterValues.yearTo = values.yearTo;
+  }
+
+  if (values.excludeAbs) {
+    filterValues.excludeAbs = values.excludeAbs;
   }
 
   if (values.certificationMode) {
