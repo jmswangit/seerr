@@ -133,6 +133,19 @@ const wrapSeriesSubtitle = (series: string): string[] => {
   }
   const charWidth = SUBTITLE_FONT_SIZE * 0.62 + SUBTITLE_LETTER_SPACING;
   const maxChars = Math.max(4, Math.floor(CONTENT_WIDTH / charWidth));
+  if (upper.length <= maxChars) {
+    return [upper];
+  }
+  // "SERIES NAME · BOOK N": put the book marker on its own line instead of
+  // leaving the separator orphaned at the start of the wrapped second line.
+  const sepIndex = upper.lastIndexOf(' · ');
+  if (sepIndex > 0) {
+    const headLines = wrapTitle(upper.slice(0, sepIndex), maxChars);
+    const tail = upper.slice(sepIndex + 3);
+    if (headLines.length < SUBTITLE_MAX_LINES && tail.length <= maxChars) {
+      return [...headLines, tail];
+    }
+  }
   const wrapped = wrapTitle(upper, maxChars);
   if (wrapped.length <= SUBTITLE_MAX_LINES) {
     return wrapped;
@@ -211,6 +224,6 @@ export const placeholderCoverUrl = (
 ): string =>
   `/api/v1/discover/books/placeholder-cover?title=${strictEncode(
     title.slice(0, 200)
-  )}&author=${strictEncode((author || '').slice(0, 120))}&seed=${Math.trunc(
+  )}&author=${strictEncode((author || '').slice(0, 120)  )}&seed=${Math.trunc(
     seed
-  )}${series ? `&series=${strictEncode(series.slice(0, 80))}` : ''}`;
+  )}${series ? `&series=${strictEncode(series.slice(0, 80))}` : ''}&v=2`;

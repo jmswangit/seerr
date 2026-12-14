@@ -150,7 +150,7 @@ discoverRoutes.get('/books/placeholder-cover', (req, res) => {
   res
     .status(200)
     .type('image/svg+xml')
-    .set('Cache-Control', 'public, max-age=86400, immutable')
+    .set('Cache-Control', 'public, max-age=3600')
     .send(buildPlaceholderCoverSvg({ title, author, series, seed }));
 });
 
