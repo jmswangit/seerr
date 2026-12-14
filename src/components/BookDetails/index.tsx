@@ -51,6 +51,8 @@ const messages = defineMessages('components.BookDetails', {
   releasedate: 'Release Date',
   publisher: 'Publisher',
   language: 'Language',
+  hardcover: 'Hardcover',
+  viewonhardcover: 'View on Hardcover',
   isbn: 'ISBN',
   format: 'Format',
   audiobookduration: 'Audiobook Duration',
@@ -544,6 +546,23 @@ const BookDetails = ({ book }: BookDetailsProps) => {
               <div className="media-fact">
                 <span>{intl.formatMessage(messages.language)}</span>
                 <span className="media-fact-value">{data.language}</span>
+              </div>
+            )}
+            {data.slug && (
+              <div className="media-fact">
+                <span>{intl.formatMessage(messages.hardcover)}</span>
+                <span className="media-fact-value">
+                  <a
+                    href={`https://hardcover.app/books/${encodeURIComponent(
+                      data.slug
+                    )}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-sky-400 hover:underline"
+                  >
+                    {intl.formatMessage(messages.viewonhardcover)}
+                  </a>
+                </span>
               </div>
             )}
             {data.isbn && (

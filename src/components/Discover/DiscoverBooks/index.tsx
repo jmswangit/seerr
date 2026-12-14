@@ -32,6 +32,7 @@ const messages = defineMessages('components.Discover.DiscoverBooks', {
   anyrelease: 'Any release date',
   recentrelease: 'Recently released (90 days)',
   upcomingrelease: 'Upcoming (12 months)',
+  releasedays: 'Within (days)',
   minrating: 'Min rating',
   minratingscount: 'Min ratings',
   yearfrom: 'Year from',
@@ -77,6 +78,7 @@ const DiscoverBooks = () => {
   const [yearFrom, setYearFrom] = useState('');
   const [yearTo, setYearTo] = useState('');
   const [releaseWindow, setReleaseWindow] = useState('');
+  const [releaseDays, setReleaseDays] = useState('');
   const [excludeAbs, setExcludeAbs] = useState(false);
 
   // Keep the form in sync when filters arrive via URL (e.g. a homepage slider link).
@@ -101,6 +103,9 @@ const DiscoverBooks = () => {
       typeof router.query.releaseWindow === 'string'
         ? router.query.releaseWindow
         : ''
+    );
+    setReleaseDays(
+      typeof router.query.releaseDays === 'string' ? router.query.releaseDays : ''
     );
     setExcludeAbs(
       router.query.excludeAbs === '1' || router.query.excludeAbs === 'true'
@@ -142,6 +147,7 @@ const DiscoverBooks = () => {
       yearFrom: yearFrom || undefined,
       yearTo: yearTo || undefined,
       releaseWindow: releaseWindow || undefined,
+      releaseDays: releaseWindow ? releaseDays || undefined : undefined,
       excludeAbs: excludeAbs ? '1' : undefined,
     });
   };
@@ -154,6 +160,7 @@ const DiscoverBooks = () => {
     setYearFrom('');
     setYearTo('');
     setReleaseWindow('');
+    setReleaseDays('');
     setExcludeAbs(false);
     batchUpdateQueryParams({
       genre: undefined,
@@ -163,6 +170,7 @@ const DiscoverBooks = () => {
       yearFrom: undefined,
       yearTo: undefined,
       releaseWindow: undefined,
+      releaseDays: undefined,
       excludeAbs: undefined,
     });
   };
@@ -229,6 +237,22 @@ const DiscoverBooks = () => {
               </option>
             ))}
           </select>
+        </div>
+        <div className="flex flex-col">
+          <label htmlFor="book-release-days" className="mb-1 text-sm text-gray-300">
+            {intl.formatMessage(messages.releasedays)}
+          </label>
+          <input
+            id="book-release-days"
+            type="number"
+            min="1"
+            max="1095"
+            className={`${inputClassName} w-24`}
+            value={releaseDays}
+            onChange={(e) => setReleaseDays(e.target.value)}
+            placeholder={releaseWindow === 'upcoming' ? '366' : releaseWindow === 'recent' ? '90' : ''}
+            disabled={!releaseWindow}
+          />
         </div>
         <div className="flex flex-col">
           <label htmlFor="book-min-rating" className="mb-1 text-sm text-gray-300">

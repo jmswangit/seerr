@@ -6337,6 +6337,12 @@ paths:
               - recent
               - upcoming
         - in: query
+          name: releaseDays
+          description: "Size of the release window in days when releaseWindow is set (defaults: recent 90, upcoming 366)."
+          schema:
+            type: number
+            example: 180
+        - in: query
           name: excludeAbs
           description: When 1/true, excludes books already in Audiobookshelf.
           schema:
@@ -6363,6 +6369,37 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/BookResult'
+
+  /discover/books/placeholder-cover:
+    get:
+      summary: Templated placeholder book cover
+      description: Returns an SVG cover typeset with the book title and author, used when a book has no cover image.
+      tags:
+        - search
+      parameters:
+        - in: query
+          name: title
+          schema:
+            type: string
+            example: The Justice of One
+        - in: query
+          name: author
+          schema:
+            type: string
+            example: James Islington
+        - in: query
+          name: seed
+          schema:
+            type: number
+            example: 12345
+      responses:
+        '200':
+          description: SVG image
+          content:
+            image/svg+xml:
+              schema:
+                type: string
+                format: binary
 
   /discover/books/genres:
     get:

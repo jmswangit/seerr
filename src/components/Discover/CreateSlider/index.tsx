@@ -64,6 +64,7 @@ const messages = defineMessages('components.Discover.CreateSlider', {
   anyrelease: 'Any release date',
   recentrelease: 'Recently released (90 days)',
   upcomingrelease: 'Upcoming (12 months)',
+  releasedays: 'Within (days)',
   minrating: 'Min rating',
   minratingscount: 'Min ratings',
   yearfrom: 'Year from',
@@ -93,6 +94,7 @@ type BookFilterValues = {
   yearFrom: string;
   yearTo: string;
   releaseWindow: string;
+  releaseDays: string;
   excludeAbs: boolean;
 };
 
@@ -104,6 +106,7 @@ const DEFAULT_BOOK_FILTERS: BookFilterValues = {
   yearFrom: '',
   yearTo: '',
   releaseWindow: '',
+  releaseDays: '',
   excludeAbs: false,
 };
 
@@ -123,6 +126,7 @@ const parseBookFilters = (data?: string): BookFilterValues => {
       yearFrom: str('yearFrom'),
       yearTo: str('yearTo'),
       releaseWindow: str('releaseWindow'),
+      releaseDays: str('releaseDays'),
       excludeAbs: parsed.excludeAbs === true || parsed.excludeAbs === 'true' || parsed.excludeAbs === '1',
     };
   } catch {
@@ -139,6 +143,8 @@ const serializeBookFilters = (values: BookFilterValues): string => {
   if (values.yearFrom) out.yearFrom = values.yearFrom;
   if (values.yearTo) out.yearTo = values.yearTo;
   if (values.releaseWindow) out.releaseWindow = values.releaseWindow;
+  if (values.releaseWindow && values.releaseDays)
+    out.releaseDays = values.releaseDays;
   if (values.excludeAbs) out.excludeAbs = true;
   return JSON.stringify(out);
 };
@@ -249,6 +255,28 @@ const HardcoverBookFilterFields = ({
             </option>
           ))}
         </select>
+      </div>
+      <div className="flex flex-col">
+        <label htmlFor="hardcover-release-days" className="mb-1 text-sm text-gray-300">
+          {intl.formatMessage(messages.releasedays)}
+        </label>
+        <input
+          id="hardcover-release-days"
+          type="number"
+          min="1"
+          max="1095"
+          className={bookFilterInputClassName}
+          value={values.releaseDays}
+          onChange={(e) => update({ releaseDays: e.target.value })}
+          placeholder={
+            values.releaseWindow === 'upcoming'
+              ? '366'
+              : values.releaseWindow === 'recent'
+                ? '90'
+                : ''
+          }
+          disabled={!values.releaseWindow}
+        />
       </div>
       <div className="grid grid-cols-2 gap-3">
         <div className="flex flex-col">

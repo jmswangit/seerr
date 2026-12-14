@@ -47,6 +47,7 @@ export interface BookDiscoverFilters {
   yearFrom?: number;
   yearTo?: number;
   releaseWindow?: BookReleaseWindow;
+  releaseDays?: number;
   sortBy?: BookSortBy;
 }
 
@@ -84,19 +85,24 @@ const hasBookFilters = (filters?: BookDiscoverFilters): boolean =>
 
 /** Inclusive release_date range for a named window, relative to today (UTC). */
 const releaseWindowRange = (
-  window: BookReleaseWindow
+  window: BookReleaseWindow,
+  days?: number
 ): { gte: string; lte: string } => {
   const toIso = (date: Date) => date.toISOString().split('T')[0];
   const today = new Date();
+  const clampDays = (value: number, fallback: number) =>
+    Number.isFinite(value) ? Math.min(1095, Math.max(1, Math.floor(value))) : fallback;
   if (window === 'upcoming') {
+    const span = clampDays(days ?? 366, 366);
     const from = new Date(today);
     from.setUTCDate(from.getUTCDate() + 1);
     const to = new Date(today);
-    to.setUTCDate(to.getUTCDate() + 366);
+    to.setUTCDate(to.getUTCDate() + span);
     return { gte: toIso(from), lte: toIso(to) };
   }
+  const span = clampDays(days ?? 90, 90);
   const from = new Date(today);
-  from.setUTCDate(from.getUTCDate() - 90);
+  from.setUTCDate(from.getUTCDate() - span);
   return { gte: toIso(from), lte: toIso(today) };
 };
 
@@ -314,7 +320,7 @@ class Hardcover extends ExternalAPI {
       whereParts.push(`release_year: {${yearParts.join(', ')}}`);
     }
     if (f.releaseWindow === 'recent' || f.releaseWindow === 'upcoming') {
-      const range = releaseWindowRange(f.releaseWindow);
+      const range = releaseWindowRange(f.releaseWindow, f.releaseDays);
       whereParts.push(
         `release_date: {_gte: "${range.gte}", _lte: "${range.lte}"}`
       );

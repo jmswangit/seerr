@@ -123,6 +123,7 @@ export const QueryFilterOptions = z.object({
   yearFrom: z.string().optional(),
   yearTo: z.string().optional(),
   releaseWindow: z.string().optional(),
+  releaseDays: z.string().optional(),
   excludeAbs: z.string().optional(),
 });
 
@@ -264,6 +265,10 @@ export const prepareFilterValues = (
 
   if (values.releaseWindow) {
     filterValues.releaseWindow = values.releaseWindow;
+  }
+
+  if (values.releaseDays) {
+    filterValues.releaseDays = values.releaseDays;
   }
 
   if (values.excludeAbs) {

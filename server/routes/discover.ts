@@ -27,6 +27,7 @@ import {
   mapTvResult,
 } from '@server/models/Search';
 import { mapNetwork } from '@server/models/Tv';
+import { buildPlaceholderCoverSvg } from '@server/utils/bookCoverPlaceholder';
 import { isCollection, isMovie, isPerson } from '@server/utils/typeHelpers';
 import { Router } from 'express';
 import { sortBy } from 'lodash';
@@ -126,6 +127,7 @@ const BooksQuerySchema = z.object({
     ])
     .optional(),
   releaseWindow: z.enum(['recent', 'upcoming']).optional(),
+  releaseDays: z.coerce.number().optional(),
   excludeAbs: z.enum(['1', 'true', '0', 'false']).optional(),
 });
 
@@ -135,6 +137,20 @@ const ABS_EXCLUSION_MAX_SCAN_PAGES = 20;
 const isInAudiobookshelf = (media?: Media): boolean =>
   media?.status === MediaStatus.AVAILABLE ||
   media?.status === MediaStatus.PARTIALLY_AVAILABLE;
+
+discoverRoutes.get('/books/placeholder-cover', (req, res) => {
+  const title =
+    typeof req.query.title === 'string' ? req.query.title.slice(0, 200) : 'Untitled';
+  const author =
+    typeof req.query.author === 'string' ? req.query.author.slice(0, 120) : '';
+  const seed = Number(req.query.seed) || 0;
+
+  res
+    .status(200)
+    .type('image/svg+xml')
+    .set('Cache-Control', 'public, max-age=86400, immutable')
+    .send(buildPlaceholderCoverSvg({ title, author, seed }));
+});
 
 discoverRoutes.get('/books/genres', async (req, res, next) => {
   if (!getSettings().main.hardcoverapikey) {
@@ -179,6 +195,7 @@ discoverRoutes.get('/books', async (req, res, next) => {
       yearFrom: query.yearFrom,
       yearTo: query.yearTo,
       releaseWindow: query.releaseWindow,
+      releaseDays: query.releaseDays,
       sortBy: query.sortBy,
     };
     const excludeAbs = query.excludeAbs === '1' || query.excludeAbs === 'true';

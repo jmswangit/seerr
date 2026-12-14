@@ -14,6 +14,7 @@ import type {
 } from '@server/api/themoviedb/interfaces';
 import { MediaType as MainMediaType } from '@server/constants/media';
 import type Media from '@server/entity/Media';
+import { placeholderCoverUrl } from '@server/utils/bookCoverPlaceholder';
 
 export type MediaType = 'tv' | 'movie' | 'person' | 'collection' | 'book';
 
@@ -132,9 +133,14 @@ export const mapBookResult = (
   releaseDate: bookResult.release_date,
   posterPath: bookResult.image?.url
     ? bookResult.image.url
-    : `https://assets.hardcover.app/static/covers/cover${
-        (bookResult.id % 9) + 1
-      }.png`,
+    : placeholderCoverUrl(
+        bookResult.title,
+        (bookResult.contributions ?? [])
+          .map((c) => c.author?.name)
+          .filter(Boolean)
+          .join(', '),
+        bookResult.id
+      ),
   backdropPath: (() => {
     if (bookResult.cached_tags) {
       const header = getHeader(bookResult.cached_tags);

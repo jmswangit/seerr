@@ -59,6 +59,10 @@ export interface HardcoverBookResult {
   ratings_count?: number;
   users_count?: number;
   release_year?: number;
+  contributions?: {
+    contribution: string | null;
+    author?: { name: string };
+  }[];
   media_type: 'book';
 }
 

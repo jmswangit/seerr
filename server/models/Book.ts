@@ -7,6 +7,7 @@ import type {
 } from '@server/api/hardcover/interfaces';
 import type Media from '@server/entity/Media';
 import { getSettings } from '@server/lib/settings';
+import { placeholderCoverUrl } from '@server/utils/bookCoverPlaceholder';
 import type { ExternalIds } from './common';
 
 export interface BookDetails {
@@ -71,9 +72,14 @@ export const mapBookDetails = (
   series: book.book_series,
   posterPath: book.image?.url
     ? book.image.url
-    : `https://assets.hardcover.app/static/covers/cover${
-        (book.id % 9) + 1
-      }.png`,
+    : placeholderCoverUrl(
+        book.title,
+        book.contributions
+          .map((e) => e.author?.name)
+          .filter(Boolean)
+          .join(', '),
+        book.id
+      ),
   backdropPath: (() => {
     const header = getHeader(book.cached_tags);
     if (header) {

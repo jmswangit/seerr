@@ -77,6 +77,12 @@ export const BOOK_RESULT = `
   ratings_count
   users_count
   release_year
+  contributions(where: {_or: [{contribution: {_is_null: true}}, {contribution: {_nin: ["Narrator", "Translator", "Illustrator"]}}]}, limit: 3) {
+    contribution
+    author {
+      name
+    }
+  }
   image {
     url
     height
