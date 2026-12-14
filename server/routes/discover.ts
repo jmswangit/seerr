@@ -143,13 +143,15 @@ discoverRoutes.get('/books/placeholder-cover', (req, res) => {
     typeof req.query.title === 'string' ? req.query.title.slice(0, 200) : 'Untitled';
   const author =
     typeof req.query.author === 'string' ? req.query.author.slice(0, 120) : '';
+  const series =
+    typeof req.query.series === 'string' ? req.query.series.slice(0, 80) : '';
   const seed = Number(req.query.seed) || 0;
 
   res
     .status(200)
     .type('image/svg+xml')
     .set('Cache-Control', 'public, max-age=86400, immutable')
-    .send(buildPlaceholderCoverSvg({ title, author, seed }));
+    .send(buildPlaceholderCoverSvg({ title, author, series, seed }));
 });
 
 discoverRoutes.get('/books/genres', async (req, res, next) => {

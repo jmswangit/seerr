@@ -6392,6 +6392,12 @@ paths:
           schema:
             type: number
             example: 12345
+        - in: query
+          name: series
+          description: Series subtitle shown on the cover when the book belongs to a series.
+          schema:
+            type: string
+            example: Bride · Book 1
       responses:
         '200':
           description: SVG image

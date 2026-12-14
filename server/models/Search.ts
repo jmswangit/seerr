@@ -14,7 +14,10 @@ import type {
 } from '@server/api/themoviedb/interfaces';
 import { MediaType as MainMediaType } from '@server/constants/media';
 import type Media from '@server/entity/Media';
-import { placeholderCoverUrl } from '@server/utils/bookCoverPlaceholder';
+import {
+  placeholderCoverUrl,
+  seriesSubtitle,
+} from '@server/utils/bookCoverPlaceholder';
 
 export type MediaType = 'tv' | 'movie' | 'person' | 'collection' | 'book';
 
@@ -139,7 +142,11 @@ export const mapBookResult = (
           .map((c) => c.author?.name)
           .filter(Boolean)
           .join(', '),
-        bookResult.id
+        bookResult.id,
+        seriesSubtitle(
+          bookResult.book_series?.[0]?.series?.name,
+          bookResult.book_series?.[0]?.position
+        )
       ),
   backdropPath: (() => {
     if (bookResult.cached_tags) {

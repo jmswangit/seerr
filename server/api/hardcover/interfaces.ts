@@ -63,6 +63,10 @@ export interface HardcoverBookResult {
     contribution: string | null;
     author?: { name: string };
   }[];
+  book_series?: {
+    position: number;
+    series?: { name: string };
+  }[];
   media_type: 'book';
 }
 

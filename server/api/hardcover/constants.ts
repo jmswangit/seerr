@@ -83,6 +83,12 @@ export const BOOK_RESULT = `
       name
     }
   }
+  book_series(order_by: {featured: desc}, limit: 1) {
+    position
+    series {
+      name
+    }
+  }
   image {
     url
     height

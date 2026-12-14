@@ -106,13 +106,40 @@ const fitAuthor = (author: string): string => {
   return `${upper.slice(0, maxChars - 1).trimEnd()}…`;
 };
 
+/** Display label for series membership, e.g. "Bride · Book 1" or "Bride". */
+export const seriesSubtitle = (
+  seriesName?: string,
+  position?: number | null
+): string => {
+  if (!seriesName) {
+    return '';
+  }
+  if (position === null || position === undefined || Number.isNaN(position)) {
+    return seriesName;
+  }
+  const pos = Number.isInteger(position) ? String(position) : String(position);
+  return `${seriesName} · Book ${pos}`;
+};
+
+const fitLine = (text: string, fontSize: number, letterSpacing: number): string => {
+  const upper = text.toUpperCase().trim();
+  const charWidth = fontSize * 0.62 + letterSpacing;
+  const maxChars = Math.floor(CONTENT_WIDTH / charWidth);
+  if (upper.length <= maxChars) {
+    return upper;
+  }
+  return `${upper.slice(0, maxChars - 1).trimEnd()}…`;
+};
+
 export const buildPlaceholderCoverSvg = ({
   title,
   author,
+  series,
   seed = 0,
 }: {
   title: string;
   author?: string;
+  series?: string;
   seed?: number;
 }): string => {
   const palette = PALETTES[Math.abs(Math.trunc(seed)) % PALETTES.length];
@@ -134,7 +161,13 @@ export const buildPlaceholderCoverSvg = ({
     ? `<text x="${CANVAS_WIDTH / 2}" y="520" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="${AUTHOR_FONT_SIZE}" letter-spacing="${AUTHOR_LETTER_SPACING}" fill="${palette.fg}">${escapeXml(fittedAuthor)}</text>`
     : '';
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600" viewBox="0 0 400 600"><rect width="400" height="600" fill="${palette.bg}"/><rect x="18" y="18" width="364" height="564" fill="none" stroke="${palette.accent}" stroke-width="2" opacity="0.7"/><rect x="200" y="96" width="64" height="3" fill="${palette.accent}"/>${titleElements}<rect x="168" y="548" width="64" height="3" fill="${palette.accent}"/>${authorElement}</svg>`;
+  const fittedSeries = series ? fitLine(series, 19, 2) : '';
+  const subtitleY = titleY + (lines.length - 1) * lineHeight + fontSize * 0.9 + 16;
+  const subtitleElement = fittedSeries
+    ? `<text x="${CANVAS_WIDTH / 2}" y="${subtitleY}" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="19" letter-spacing="2" fill="${palette.accent}">${escapeXml(fittedSeries)}</text>`
+    : '';
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600" viewBox="0 0 400 600"><rect width="400" height="600" fill="${palette.bg}"/><rect x="18" y="18" width="364" height="564" fill="none" stroke="${palette.accent}" stroke-width="2" opacity="0.7"/><rect x="200" y="96" width="64" height="3" fill="${palette.accent}"/>${titleElements}${subtitleElement}<rect x="168" y="548" width="64" height="3" fill="${palette.accent}"/>${authorElement}</svg>`;
 };
 
 /** Fully encode characters the OpenAPI validator treats as reserved in query values. */
@@ -147,10 +180,11 @@ const strictEncode = (value: string): string =>
 export const placeholderCoverUrl = (
   title: string,
   author: string,
-  seed: number
+  seed: number,
+  series?: string
 ): string =>
   `/api/v1/discover/books/placeholder-cover?title=${strictEncode(
     title.slice(0, 200)
   )}&author=${strictEncode((author || '').slice(0, 120))}&seed=${Math.trunc(
     seed
-  )}`;
+  )}${series ? `&series=${strictEncode(series.slice(0, 80))}` : ''}`;
