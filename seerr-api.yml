@@ -7629,6 +7629,40 @@ paths:
           description: Status must be approve or decline
         '409':
           description: Only pending requests can be approved or declined
+  /book/{bookId}/ratings:
+    get:
+      summary: Get external book ratings
+      description: Returns Amazon, Fable, Goodreads, and StoryGraph ratings for a book when available.
+      tags:
+        - books
+      parameters:
+        - in: path
+          name: bookId
+          required: true
+          schema:
+            type: number
+            example: 337401
+      responses:
+        '200':
+          description: External ratings
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ratings:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        source:
+                          type: string
+                        rating:
+                          type: number
+                        count:
+                          type: number
+                        url:
+                          type: string
   /book/{bookId}:
     get:
       summary: Get book details

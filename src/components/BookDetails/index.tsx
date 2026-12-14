@@ -28,6 +28,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { IssueStatus } from '@server/constants/issue';
 import { MediaStatus, MediaType } from '@server/constants/media';
+import type { BookRating } from '@server/lib/bookRatings';
 import type { BookDetails as BookDetailsType } from '@server/models/Book';
 import axios from 'axios';
 import Link from 'next/link';
@@ -63,6 +64,19 @@ interface BookDetailsProps {
   book?: BookDetailsType;
 }
 
+const RATING_SOURCE_LABELS: Record<BookRating['source'], string> = {
+  amazon: 'Amazon',
+  fable: 'Fable',
+  goodreads: 'Goodreads',
+  storygraph: 'StoryGraph',
+};
+
+const formatRatingCount = (count: number): string =>
+  new Intl.NumberFormat('en', {
+    notation: 'compact',
+    maximumFractionDigits: 1,
+  }).format(count);
+
 const BookDetails = ({ book }: BookDetailsProps) => {
   const settings = useSettings();
   const { user, hasPermission } = useUser();
@@ -85,6 +99,10 @@ const BookDetails = ({ book }: BookDetailsProps) => {
     refreshInterval: (latest) =>
       mediaRefreshInterval(latest?.mediaInfo, sawDownload, 15000),
   });
+
+  const { data: ratingsData } = useSWR<{ ratings: BookRating[] }>(
+    data?.id ? `/api/v1/book/${data.id}/ratings` : null
+  );
 
   useEffect(() => {
     if (router.query.manage === '1') {
@@ -501,26 +519,49 @@ const BookDetails = ({ book }: BookDetailsProps) => {
               </div>
             ))}
           <div className="media-facts">
-            {data.rating != null && (
-              <div className="media-ratings">
-                {data.slug ? (
+            {(data.rating != null || ratingsData?.ratings?.length) && (
+              <div className="media-ratings flex-wrap gap-y-2">
+                {data.rating != null &&
+                  (data.slug ? (
+                    <a
+                      href={`https://hardcover.app/books/${encodeURIComponent(
+                        data.slug
+                      )}`}
+                      className="media-rating"
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <HardcoverLogo className="w-6" />
+                      <span>{data.rating.toFixed(1)}</span>
+                    </a>
+                  ) : (
+                    <span className="media-rating">
+                      <HardcoverLogo className="w-6" />
+                      <span>{data.rating.toFixed(1)}</span>
+                    </span>
+                  ))}
+                {ratingsData?.ratings?.map((rating) => (
                   <a
-                    href={`https://hardcover.app/books/${encodeURIComponent(
-                      data.slug
-                    )}`}
-                    className="media-rating"
+                    key={rating.source}
+                    href={rating.url}
                     target="_blank"
                     rel="noreferrer"
+                    className="media-rating"
+                    title={`${RATING_SOURCE_LABELS[rating.source]}: ${rating.rating.toFixed(1)}${
+                      rating.count
+                        ? ` (${formatRatingCount(rating.count)} ratings)`
+                        : ''
+                    }`}
                   >
-                    <HardcoverLogo className="w-6" />
-                    <span>{data.rating.toFixed(1)}</span>
+                    <span>{RATING_SOURCE_LABELS[rating.source]}</span>
+                    <span>{rating.rating.toFixed(1)} ★</span>
+                    {rating.count ? (
+                      <span className="opacity-70">
+                        ({formatRatingCount(rating.count)})
+                      </span>
+                    ) : null}
                   </a>
-                ) : (
-                  <span className="media-rating">
-                    <HardcoverLogo className="w-6" />
-                    <span>{data.rating.toFixed(1)}</span>
-                  </span>
-                )}
+                ))}
               </div>
             )}
             {data.releaseDate && (
